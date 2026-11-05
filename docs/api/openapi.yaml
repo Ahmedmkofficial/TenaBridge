@@ -1,0 +1,560 @@
+openapi: 3.1.0
+info:
+  title: TenaBridge API
+  version: 0.1.0
+  description: |
+    Initial shared API contract for TenaBridge. This specification is the contract baseline
+    for implementation and must be updated with every externally observable API change.
+    Business behavior and authorization are enforced by the Express API.
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local development
+tags:
+  - name: Authentication
+  - name: Users
+  - name: Refill Requests
+  - name: Bids
+  - name: Reservations
+  - name: Notifications
+security:
+  - sessionCookie: []
+paths:
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Authenticate a user and establish a session
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Authenticated; session cookie is set.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              description: Secure HttpOnly session cookie. Actual attributes depend on deployment.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      summary: Revoke the current session
+      operationId: logout
+      responses:
+        '204':
+          description: Session revoked and cookie cleared.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/me:
+    get:
+      tags: [Authentication]
+      summary: Get the authenticated user
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /users/me:
+    patch:
+      tags: [Users]
+      summary: Update the authenticated user's editable profile fields
+      operationId: updateMyProfile
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CurrentUserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /refill-requests:
+    get:
+      tags: [Refill Requests]
+      summary: List refill requests visible to the authenticated user
+      operationId: listRefillRequests
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/RefillRequestStatus'
+      responses:
+        '200':
+          description: Authorized refill requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequestListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Refill Requests]
+      summary: Create a refill request
+      operationId: createRefillRequest
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRefillRequest'
+      responses:
+        '201':
+          description: Refill request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequestResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /refill-requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Refill Requests]
+      summary: Get a refill request visible to the authenticated user
+      operationId: getRefillRequest
+      responses:
+        '200':
+          description: Refill request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefillRequestResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /refill-requests/{requestId}/bids:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Bids]
+      summary: List bids visible to the authenticated user
+      operationId: listBids
+      responses:
+        '200':
+          description: Bids for the request.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BidListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Bids]
+      summary: Submit a pharmacy bid for an eligible request
+      operationId: submitBid
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitBidRequest'
+      responses:
+        '201':
+          description: Bid submitted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BidResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /bids/{bidId}/accept:
+    post:
+      tags: [Bids, Reservations]
+      summary: Accept a valid bid and atomically reserve stock
+      operationId: acceptBid
+      parameters:
+        - name: bidId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '201':
+          description: Reservation created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Bid expired, request no longer open, stock unavailable, or conflicting state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /reservations/{reservationId}:
+    parameters:
+      - name: reservationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      tags: [Reservations]
+      summary: Get a reservation visible to the authenticated user
+      operationId: getReservation
+      responses:
+        '200':
+          description: Reservation.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /reservations/{reservationId}/cancel:
+    post:
+      tags: [Reservations]
+      summary: Cancel a reservation when policy permits
+      operationId: cancelReservation
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/IdempotencyKey'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Reservation cancelled.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReservationResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+  /notifications:
+    get:
+      tags: [Notifications]
+      summary: List notifications for the authenticated user
+      operationId: listNotifications
+      parameters:
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 1, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: User notifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: tenabridge_session
+      description: Opaque server-managed session cookie. Session secret is HttpOnly and Secure.
+  parameters:
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Unique key for this logical command, reused unchanged on retry.
+      schema: { type: string, minLength: 16, maxLength: 128 }
+    CsrfToken:
+      name: X-CSRF-Token
+      in: header
+      required: true
+      description: Required for cookie-authenticated state-changing requests.
+      schema: { type: string, minLength: 16 }
+  responses:
+    BadRequest:
+      description: Malformed or invalid request.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Unauthorized:
+      description: Authentication required or session invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Forbidden:
+      description: Authenticated principal lacks permission.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    NotFound:
+      description: Resource not found or not visible to this principal.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    Conflict:
+      description: Current resource state conflicts with this command.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    UnprocessableEntity:
+      description: Request is structurally valid but violates a business rule.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+    RateLimited:
+      description: Too many requests.
+      headers:
+        Retry-After:
+          schema: { type: integer }
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
+  schemas:
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254 }
+        password: { type: string, minLength: 1, maxLength: 256, format: password }
+    UpdateProfileRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayName: { type: string, minLength: 1, maxLength: 100 }
+        phoneNumber: { type: string, maxLength: 32 }
+    Role:
+      type: string
+      enum: [PATIENT, CAREGIVER, PHARMACIST, ADMINISTRATOR, CLINICAL_OFFICER, SUPER_ADMINISTRATOR]
+    User:
+      type: object
+      required: [id, displayName, roles]
+      properties:
+        id: { type: string, format: uuid }
+        displayName: { type: string }
+        roles:
+          type: array
+          items: { $ref: '#/components/schemas/Role' }
+    CurrentUserResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/User' }
+        meta: { $ref: '#/components/schemas/ResponseMeta' }
+    RefillRequestStatus:
+      type: string
+      enum: [OPEN, BIDS_AVAILABLE, RESERVED, FULFILLED, CANCELLED, EXPIRED]
+    CreateRefillRequest:
+      type: object
+      additionalProperties: false
+      required: [medicationId, quantity, unit]
+      properties:
+        medicationId: { type: string, format: uuid }
+        quantity: { type: number, exclusiveMinimum: 0 }
+        unit: { type: string, minLength: 1, maxLength: 40 }
+        preferredSubCity: { type: string, maxLength: 100 }
+        prescriptionReferenceId: { type: string, format: uuid }
+        notes: { type: string, maxLength: 500 }
+    RefillRequest:
+      type: object
+      required: [id, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/RefillRequestStatus' }
+        createdAt: { type: string, format: date-time }
+    RefillRequestResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/RefillRequest' }
+        meta: { $ref: '#/components/schemas/ResponseMeta' }
+    RefillRequestListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/RefillRequest' }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+    SubmitBidRequest:
+      type: object
+      additionalProperties: false
+      required: [quantity, unitPrice, currency, validUntil]
+      properties:
+        quantity: { type: number, exclusiveMinimum: 0 }
+        unitPrice: { type: number, minimum: 0 }
+        currency: { type: string, pattern: '^[A-Z]{3}$', example: ETB }
+        validUntil: { type: string, format: date-time }
+        holdDurationMinutes: { type: integer, minimum: 60, maximum: 720 }
+    Bid:
+      type: object
+      required: [id, status, quantity, unitPrice, currency, validUntil]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ACTIVE, ACCEPTED, REJECTED, EXPIRED, WITHDRAWN] }
+        quantity: { type: number }
+        unitPrice: { type: number }
+        currency: { type: string }
+        validUntil: { type: string, format: date-time }
+    BidResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Bid' }
+        meta: { $ref: '#/components/schemas/ResponseMeta' }
+    BidListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Bid' }
+        meta: { $ref: '#/components/schemas/ResponseMeta' }
+    Reservation:
+      type: object
+      required: [id, status, expiresAt]
+      properties:
+        id: { type: string, format: uuid }
+        status: { type: string, enum: [ACTIVE, DISPENSED, CANCELLED, EXPIRED] }
+        expiresAt: { type: string, format: date-time }
+    ReservationResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data: { $ref: '#/components/schemas/Reservation' }
+        meta: { $ref: '#/components/schemas/ResponseMeta' }
+    Notification:
+      type: object
+      required: [id, type, createdAt, read]
+      properties:
+        id: { type: string, format: uuid }
+        type: { type: string }
+        createdAt: { type: string, format: date-time }
+        read: { type: boolean }
+        message: { type: string, maxLength: 240 }
+    NotificationListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        meta: { $ref: '#/components/schemas/PaginationMeta' }
+    ResponseMeta:
+      type: object
+      required: [requestId]
+      properties:
+        requestId: { type: string, format: uuid }
+    PaginationMeta:
+      allOf:
+        - $ref: '#/components/schemas/ResponseMeta'
+        - type: object
+          required: [page, limit, total, totalPages]
+          properties:
+            page: { type: integer, minimum: 1 }
+            limit: { type: integer, minimum: 1 }
+            total: { type: integer, minimum: 0 }
+            totalPages: { type: integer, minimum: 0 }
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                additionalProperties: true
+            requestId: { type: string, format: uuid }

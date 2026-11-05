@@ -1,0 +1,17 @@
+{
+  "name": "@tenabridge/config",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "files": [
+    "typescript"
+  ],
+  "exports": {
+    "./typescript/base": "./typescript/base.json",
+    "./typescript/base.json": "./typescript/base.json",
+    "./typescript/node": "./typescript/node.json",
+    "./typescript/node.json": "./typescript/node.json",
+    "./typescript/nextjs": "./typescript/nextjs.json",
+    "./typescript/nextjs.json": "./typescript/nextjs.json"
+  }
+}

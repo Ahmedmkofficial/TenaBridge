@@ -16,6 +16,7 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@tenabridge/config": "workspace:*",
     "@types/node": "^24.0.0",
     "@types/react": "^19",
     "@types/react-dom": "^19",

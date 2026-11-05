@@ -106,7 +106,7 @@ All workspaces consume presets from `@tenabridge/config`:
 ## Git & Pull Request Workflow
 
 1. Always branch from `develop`.
-2. Use `feature/<name>/<feature-name>` for features, `fix/<name>/<issue>` for bug fixes, and `docs/<name>/<change>` for documentation.
+2. Use `feature/<name>/<feature-name>` for features, `fix/<name>/<issue-name>` for bug fixes, and `docs/<name>/<change-name>` for documentation.
 3. Ensure `pnpm format:check`, `pnpm lint`, and `pnpm typecheck` pass locally before opening a pull request.
 4. Target all PRs against `develop`.
 5. Use squash merging after approval.

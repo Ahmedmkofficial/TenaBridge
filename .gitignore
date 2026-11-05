@@ -5,6 +5,7 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 lerna-debug.log*
+.pnpm-debug.log*
 
 # Diagnostic reports (https://nodejs.org/api/report.html)
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
@@ -77,6 +78,8 @@ web_modules/
 # Next.js build output
 .next
 out
+build
+next-env.d.ts
 
 # Nuxt.js build / generate output
 .nuxt
@@ -129,6 +132,7 @@ dist
 .pnpm-store
 
 # yarn v3
+.pnp
 .pnp.*
 .yarn/*
 !.yarn/patches
@@ -147,3 +151,12 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# Vercel
+.vercel
+
+# Operating System Files
+.DS_Store
+Thumbs.db
+*.pem
+

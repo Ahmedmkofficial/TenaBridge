@@ -22,7 +22,8 @@
     "db:reset": "pnpm --filter @tenabridge/api db:reset",
     "db:studio": "pnpm --filter @tenabridge/api db:studio",
     "db:test:setup": "pnpm --filter @tenabridge/api db:test:setup",
-    "test:schema": "pnpm --filter @tenabridge/api test:schema"
+    "test:schema": "pnpm --filter @tenabridge/api test:schema",
+    "test:auth": "pnpm --filter @tenabridge/api test:auth"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

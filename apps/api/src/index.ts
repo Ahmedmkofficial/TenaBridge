@@ -1,4 +1,5 @@
 import type { Server } from 'node:http';
+import 'dotenv/config';
 import { createApp } from './app.js';
 import { parsePort, startServer } from './server.js';
 

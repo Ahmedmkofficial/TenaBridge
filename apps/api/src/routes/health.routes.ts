@@ -5,7 +5,9 @@ export const healthRouter: Router = Router();
 
 healthRouter.get('/', (_req: Request, res: Response) => {
   res.status(200).json({
-    status: 'ok',
-    timestamp: new Date().toISOString(),
+    data: {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+    },
   });
 });

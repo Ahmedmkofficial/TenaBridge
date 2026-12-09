@@ -4,13 +4,13 @@ Agents: update this file after every task. Keep it honest and short.
 
 ## Current phase
 
-Sprint 1 — Stage A database (`feat/sprint1`)
+Sprint 1 — Stage B authentication (`feat/sprint1`)
 
-Stage A plan:
-1. Align Prisma 7 with the existing schema and add Prisma configuration.
-2. Create initial and raw SQL migrations for indexes, constraints, and settings.
-3. Add the Prisma singleton, idempotent seed, database scripts, and test setup.
-4. Run reset, seed, schema tests, lint, typecheck, and the relevant test suite.
+Stage B plan:
+1. Add validated API environment configuration and standard middleware.
+2. Implement patient registration, login, refresh rotation, logout, profile, and password endpoints.
+3. Add JWT access auth, role and pharmacist approval guards, generic credentials errors, login rate limiting, and audit entries.
+4. Add Supertest/Vitest coverage, auth documentation, and run all required checks.
 
 ## Plan for the current phase
 
@@ -24,6 +24,14 @@ Stage A plan:
 8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/planning/PR_0.md`.
 
 ## Done
+
+- **Stage B (`Authentication`)**:
+  - Added validated environment configuration and Express request-id, error-envelope, CORS, Helmet, cookie, auth, role, approval, and login-rate-limit middleware.
+  - Added `/api/v1/auth/register`, `/login`, `/refresh`, `/logout`, `/me`, and `/change-password`.
+  - Implemented Argon2id passwords, 15-minute JWT access tokens, hashed rotating refresh cookies, reuse detection, pending pharmacist blocking, and audit entries.
+  - Added Supertest/Vitest coverage for registration validation, wrong passwords, role denial, pending pharmacists, and refresh reuse.
+  - Added `docs/api/AUTH_GUIDE.md`.
+  - Verified `6/6` authentication tests pass and the API package typecheck passes.
 
 - **Stage A (`Database`)**:
   - Installed Prisma 7.10.1 client/CLI and aligned `@prisma/adapter-pg` for direct PostgreSQL connections.
@@ -50,8 +58,8 @@ Stage A plan:
 
 ## In progress / next steps (exact commands to resume)
 
-- Stage A complete. Next stage: Stage B authentication (`POST /api/v1/auth/*`) after review.
-- Resume commands: `pnpm db:migrate`, `pnpm db:seed`, `pnpm test:schema`, `pnpm lint`, `pnpm typecheck`.
+- Stage B complete. Next stage: Stage C search and stock API.
+- Resume commands: `pnpm test:auth`, `pnpm test:schema`, `pnpm lint`, `pnpm typecheck`.
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
 

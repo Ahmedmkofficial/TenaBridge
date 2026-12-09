@@ -18,7 +18,8 @@
     "db:test:setup": "tsx prisma/test/setup.ts",
     "test:schema": "tsx --test prisma/test/schema.test.ts",
     "test": "vitest run",
-    "test:auth": "vitest run prisma/test/auth.test.ts"
+    "test:auth": "vitest run prisma/test/auth.test.ts",
+    "test:inventory": "vitest run prisma/test/inventory.test.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",

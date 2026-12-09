@@ -4,13 +4,13 @@ Agents: update this file after every task. Keep it honest and short.
 
 ## Current phase
 
-Sprint 1 — Stage B authentication (`feat/sprint1`)
+Sprint 1 — Stage C search and stock API (`feat/sprint1`)
 
-Stage B plan:
-1. Add validated API environment configuration and standard middleware.
-2. Implement patient registration, login, refresh rotation, logout, profile, and password endpoints.
-3. Add JWT access auth, role and pharmacist approval guards, generic credentials errors, login rate limiting, and audit entries.
-4. Add Supertest/Vitest coverage, auth documentation, and run all required checks.
+Stage C plan:
+1. Implement trigram medicine search, Haversine distance, sub-city filtering, and allowed sorting.
+2. Implement offer detail and pharmacist-owned inventory list/upsert/restock/adjust.
+3. Write StockMovement rows for every inventory change and enforce reserved-stock limits.
+4. Add Supertest coverage for matching, ranking, role denial, ownership, and validation; add DEMO curl examples.
 
 ## Plan for the current phase
 
@@ -24,6 +24,13 @@ Stage B plan:
 8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/planning/PR_0.md`.
 
 ## Done
+
+- **Stage C (`Search and stock API`)**:
+  - Added public trigram search with sub-city filtering, Haversine distance, and distance/price/availability sorting.
+  - Added verified-pharmacy offer detail with hold duration and stock levels.
+  - Added pharmacist-owned inventory list, upsert, restock, and adjust endpoints with stock-movement audit records.
+  - Enforced role, approval, pharmacy ownership, and `quantityTotal >= quantityReserved`.
+  - Added `docs/DEMO.md` curl examples and `4/4` inventory test cases.
 
 - **Stage B (`Authentication`)**:
   - Added validated environment configuration and Express request-id, error-envelope, CORS, Helmet, cookie, auth, role, approval, and login-rate-limit middleware.
@@ -58,8 +65,8 @@ Stage B plan:
 
 ## In progress / next steps (exact commands to resume)
 
-- Stage B complete. Next stage: Stage C search and stock API.
-- Resume commands: `pnpm test:auth`, `pnpm test:schema`, `pnpm lint`, `pnpm typecheck`.
+- Stage C complete. Next stage: Stage D web foundation.
+- Resume commands: `pnpm test:inventory`, `pnpm test:auth`, `pnpm test:schema`, `pnpm lint`, `pnpm typecheck`.
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
 

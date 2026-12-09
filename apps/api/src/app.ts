@@ -6,6 +6,7 @@ import helmet from 'helmet';
 import 'dotenv/config';
 import { healthRouter } from './routes/health.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
+import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { getEnv } from './config/env.js';
@@ -23,6 +24,7 @@ export function createApp(): Express {
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1', inventoryRouter);
   app.use(errorHandler);
 
   return app;

@@ -1,0 +1,515 @@
+// =============================================================================
+// TenaBridge — canonical database schema (PROPOSAL v2, pending team review)
+// Owner: Gabriella (Database & Infrastructure). See docs/PROJECT_STATE.md.
+//
+// IMPORTANT FOR THE AGENT: the `generator` and `datasource` blocks below are a
+// placeholder. Install the latest Prisma, read ITS current documentation
+// (the config format changes between major versions), and adapt only those two
+// blocks. Do not change the models without recording why in docs/decisions.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ----------------------------------------------------------------------------
+// Enums
+// ----------------------------------------------------------------------------
+
+enum Role {
+  PATIENT
+  PHARMACIST
+  CAREGIVER
+  ADMIN
+  PROGRAMME_MANAGER
+}
+
+enum AccountStatus {
+  PENDING_APPROVAL
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum VerificationStatus {
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum MedicineForm {
+  TABLET
+  CAPSULE
+  SYRUP
+  INJECTION
+  INHALER
+  CREAM
+  DROPS
+  OTHER
+}
+
+enum ReservationStatus {
+  PENDING_REVIEW // only used when approval mode is enabled
+  ACTIVE
+  COLLECTED
+  EXPIRED
+  CANCELLED
+  REJECTED
+}
+
+enum PrescriptionStatus {
+  UNVERIFIED
+  VERIFIED
+  REJECTED
+  EXPIRED
+}
+
+enum DoseStatus {
+  PENDING
+  TAKEN
+  MISSED
+  SKIPPED
+}
+
+enum DoseSource {
+  ONLINE
+  OFFLINE_SYNC
+}
+
+enum LinkStatus {
+  PENDING
+  APPROVED
+  REVOKED
+}
+
+enum NotificationChannel {
+  IN_APP
+  TELEGRAM
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+  READ
+}
+
+enum OutboxStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum StockMovementType {
+  RESTOCK
+  ADJUSTMENT
+  RESERVE
+  RELEASE
+  COLLECT
+}
+
+// ----------------------------------------------------------------------------
+// Identity and access
+// ----------------------------------------------------------------------------
+
+model User {
+  id              String        @id @default(uuid()) @db.Uuid
+  phone           String?       @unique // primary login for most Ethiopian users, E.164 format
+  email           String?       @unique
+  passwordHash    String
+  firstName       String
+  lastName        String
+  role            Role
+  status          AccountStatus @default(ACTIVE)
+  preferredLocale String        @default("am") // "am", "en", later "om", "ti"... (String on purpose: no migration to add a language)
+  lastLoginAt     DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+
+  patientProfile    PatientProfile?
+  pharmacistProfile PharmacistProfile?
+  refreshTokens     RefreshToken[]
+  caregiverLinks    CaregiverLink[]
+  telegramLink      TelegramLink?
+  telegramTokens    TelegramLinkToken[]
+  notifications     Notification[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+// Rotating refresh tokens (D-05). Only the hash is stored.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model PatientProfile {
+  id          String    @id @default(uuid()) @db.Uuid
+  userId      String    @unique @db.Uuid
+  subCity     String?
+  dateOfBirth DateTime? @db.Date
+  noShowCount Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user           User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  medications    Medication[]
+  doseRecords    DoseRecord[]
+  prescriptions  Prescription[]
+  reservations   Reservation[]
+  caregiverLinks CaregiverLink[]
+
+  @@map("patient_profiles")
+}
+
+model PharmacistProfile {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @db.Uuid
+  pharmacyId String   @db.Uuid
+  isOwner    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pharmacy              Pharmacy       @relation(fields: [pharmacyId], references: [id])
+  verifiedPrescriptions Prescription[]
+  collectedReservations Reservation[]
+
+  @@index([pharmacyId])
+  @@map("pharmacist_profiles")
+}
+
+// ----------------------------------------------------------------------------
+// Pharmacies, catalog and stock (core of the product)
+// ----------------------------------------------------------------------------
+
+model Pharmacy {
+  id                 String             @id @default(uuid()) @db.Uuid
+  name               String
+  licenseNumber      String             @unique
+  subCity            String
+  woreda             String?
+  address            String
+  latitude           Float
+  longitude          Float
+  phone              String
+  openingHours       Json? // e.g. {"mon":[["08:00","20:00"]], ...}
+  verificationStatus VerificationStatus @default(PENDING)
+  verifiedAt         DateTime?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  pharmacists  PharmacistProfile[]
+  inventory    PharmacyInventory[]
+  reservations Reservation[]
+
+  @@index([subCity, verificationStatus])
+  @@map("pharmacies")
+}
+
+// Shared catalog: search is a lookup, not string matching on free text.
+// Add a pg_trgm GIN index on genericName/brandName in a raw SQL migration.
+model Medicine {
+  id                  String       @id @default(uuid()) @db.Uuid
+  genericName         String
+  brandName           String?
+  strength            String // e.g. "500 mg"
+  form                MedicineForm
+  requiresPrescription Boolean     @default(true)
+  localizedNames      Json? // e.g. {"am": "..."} (needs native-speaker review)
+  isActive            Boolean      @default(true)
+  createdAt           DateTime     @default(now())
+
+  inventory   PharmacyInventory[]
+  medications Medication[]
+
+  @@unique([genericName, strength, form])
+  @@index([genericName])
+  @@map("medicines")
+}
+
+// quantityTotal = physically in stock, quantityReserved = held for patients.
+// Available = total - reserved. CHECK constraints are added by raw SQL migration:
+//   0 <= quantityReserved <= quantityTotal, price >= 0.
+model PharmacyInventory {
+  id               String   @id @default(uuid()) @db.Uuid
+  pharmacyId       String   @db.Uuid
+  medicineId       String   @db.Uuid
+  quantityTotal    Int      @default(0)
+  quantityReserved Int      @default(0)
+  price            Decimal  @db.Decimal(10, 2) // ETB per unit
+  isListed         Boolean  @default(true)
+  updatedAt        DateTime @updatedAt
+  createdAt        DateTime @default(now())
+
+  pharmacy       Pharmacy        @relation(fields: [pharmacyId], references: [id])
+  medicine       Medicine        @relation(fields: [medicineId], references: [id])
+  reservations   Reservation[]
+  stockMovements StockMovement[]
+
+  @@unique([pharmacyId, medicineId])
+  @@index([medicineId, isListed])
+  @@map("pharmacy_inventory")
+}
+
+// Append-only stock ledger: every change to stock is explainable.
+model StockMovement {
+  id            BigInt            @id @default(autoincrement())
+  inventoryId   String            @db.Uuid
+  type          StockMovementType
+  totalDelta    Int               @default(0)
+  reservedDelta Int               @default(0)
+  reservationId String?           @db.Uuid
+  actorUserId   String?           @db.Uuid
+  note          String?
+  createdAt     DateTime          @default(now())
+
+  inventory   PharmacyInventory @relation(fields: [inventoryId], references: [id])
+  reservation Reservation?      @relation(fields: [reservationId], references: [id])
+
+  @@index([inventoryId, createdAt])
+  @@map("stock_movements")
+}
+
+// ----------------------------------------------------------------------------
+// Prescriptions and reservations
+// ----------------------------------------------------------------------------
+
+model Prescription {
+  id              String             @id @default(uuid()) @db.Uuid
+  patientId       String             @db.Uuid
+  label           String? // patient's own name for it, e.g. "Diabetes, Dr. X, March"
+  storageKey      String // key in the storage provider; never a public URL
+  mimeType        String
+  sizeBytes       Int
+  checksum        String?
+  status          PrescriptionStatus @default(UNVERIFIED)
+  validUntil      DateTime?
+  verifiedById    String?            @db.Uuid
+  verifiedAt      DateTime?
+  rejectionReason String?
+  createdAt       DateTime           @default(now())
+  deletedAt       DateTime?
+
+  patient      PatientProfile     @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  verifiedBy   PharmacistProfile? @relation(fields: [verifiedById], references: [id])
+  reservations Reservation[]
+
+  @@index([patientId, status])
+  @@map("prescriptions")
+}
+
+model Reservation {
+  id                   String            @id @default(uuid()) @db.Uuid
+  code                 String            @unique // short human-friendly pickup code, e.g. "TB-7K4P9Q"
+  patientId            String            @db.Uuid
+  pharmacyId           String            @db.Uuid // denormalised from inventory for fast pharmacy queues
+  inventoryId          String            @db.Uuid
+  prescriptionId       String?           @db.Uuid
+  quantity             Int
+  unitPrice            Decimal           @db.Decimal(10, 2) // price snapshot at reservation time
+  status               ReservationStatus @default(ACTIVE)
+  idempotencyKey       String
+  expiresAt            DateTime
+  collectedAt          DateTime?
+  collectedById        String?           @db.Uuid
+  cancelledAt          DateTime?
+  cancelReason         String?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  patient        PatientProfile     @relation(fields: [patientId], references: [id])
+  pharmacy       Pharmacy           @relation(fields: [pharmacyId], references: [id])
+  inventory      PharmacyInventory  @relation(fields: [inventoryId], references: [id])
+  prescription   Prescription?      @relation(fields: [prescriptionId], references: [id])
+  collectedBy    PharmacistProfile? @relation(fields: [collectedById], references: [id])
+  stockMovements StockMovement[]
+
+  @@unique([patientId, idempotencyKey])
+  @@index([status, expiresAt]) // used by the expiry job
+  @@index([patientId, status])
+  @@index([pharmacyId, status])
+  @@map("reservations")
+}
+
+// ----------------------------------------------------------------------------
+// Medication tracking and adherence (patient side, offline-capable)
+// ----------------------------------------------------------------------------
+
+model Medication {
+  id                     String    @id @default(uuid()) @db.Uuid
+  patientId              String    @db.Uuid
+  medicineId             String?   @db.Uuid // linked to catalog when possible
+  customName             String? // free text when not in catalog
+  strengthNote           String?
+  unit                   String    @default("tablet")
+  currentQuantity        Int
+  dosePerTake            Int       @default(1)
+  scheduleTimes          String[] // ["08:00","20:00"] local time HH:mm
+  startDate              DateTime  @db.Date
+  endDate                DateTime? @db.Date
+  lowSupplyThresholdDays Int       @default(7)
+  isActive               Boolean   @default(true)
+  notes                  String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  patient     PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  medicine    Medicine?      @relation(fields: [medicineId], references: [id])
+  doseRecords DoseRecord[]
+
+  @@index([patientId, isActive])
+  @@map("medications")
+}
+
+// id is generated ON THE CLIENT (UUID) so offline sync is idempotent: replaying
+// the same record never creates a duplicate.
+model DoseRecord {
+  id               String     @id @db.Uuid
+  patientId        String     @db.Uuid
+  medicationId     String     @db.Uuid
+  scheduledAt      DateTime
+  takenAt          DateTime?
+  status           DoseStatus @default(PENDING)
+  source           DoseSource @default(ONLINE)
+  clientRecordedAt DateTime?
+  syncedAt         DateTime?
+
+  patient    PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  medication Medication     @relation(fields: [medicationId], references: [id], onDelete: Cascade)
+
+  @@unique([medicationId, scheduledAt])
+  @@index([patientId, scheduledAt])
+  @@map("dose_records")
+}
+
+model CaregiverLink {
+  id          String     @id @default(uuid()) @db.Uuid
+  patientId   String     @db.Uuid
+  caregiverId String     @db.Uuid
+  status      LinkStatus @default(PENDING)
+  requestedAt DateTime   @default(now())
+  approvedAt  DateTime?
+  revokedAt   DateTime?
+
+  patient   PatientProfile @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  caregiver User           @relation(fields: [caregiverId], references: [id], onDelete: Cascade)
+
+  @@unique([patientId, caregiverId])
+  @@index([caregiverId, status])
+  @@map("caregiver_links")
+}
+
+// ----------------------------------------------------------------------------
+// Notifications, Telegram, outbox, audit, settings
+// ----------------------------------------------------------------------------
+
+model TelegramLinkToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("telegram_link_tokens")
+}
+
+model TelegramLink {
+  id       String   @id @default(uuid()) @db.Uuid
+  userId   String   @unique @db.Uuid
+  chatId   String   @unique
+  isActive Boolean  @default(true)
+  linkedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("telegram_links")
+}
+
+// Stores a type + params, NOT final text. Text is rendered at send time in the
+// user's language (D-06) and never contains medicine names on Telegram (D-09).
+model Notification {
+  id        String              @id @default(uuid()) @db.Uuid
+  userId    String              @db.Uuid
+  channel   NotificationChannel
+  type      String // e.g. "reservation.created", "dose.due", "supply.low"
+  params    Json?
+  status    NotificationStatus  @default(PENDING)
+  dedupeKey String?             @unique
+  attempts  Int                 @default(0)
+  lastError String?
+  createdAt DateTime            @default(now())
+  sentAt    DateTime?
+  readAt    DateTime?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([status, createdAt])
+  @@map("notifications")
+}
+
+// Transactional outbox: events are written in the SAME transaction as the data
+// change, then delivered by the worker (SELECT ... FOR UPDATE SKIP LOCKED).
+model OutboxEvent {
+  id            BigInt       @id @default(autoincrement())
+  aggregateType String
+  aggregateId   String
+  eventType     String
+  payload       Json
+  status        OutboxStatus @default(PENDING)
+  attempts      Int          @default(0)
+  availableAt   DateTime     @default(now())
+  processedAt   DateTime?
+  lastError     String?
+  createdAt     DateTime     @default(now())
+
+  @@index([status, availableAt])
+  @@map("outbox_events")
+}
+
+model AuditLog {
+  id         BigInt   @id @default(autoincrement())
+  actorId    String?  @db.Uuid
+  action     String // e.g. "auth.login", "reservation.collect", "access.denied"
+  entityType String?
+  entityId   String?
+  metadata   Json? // never put health details or secrets here
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+// Runtime-tunable rules, e.g. reservation.holdHours, reservation.maxActivePerPatient,
+// reservation.requireApproval.
+model SystemSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("system_settings")
+}

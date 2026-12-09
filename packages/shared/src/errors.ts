@@ -1,0 +1,77 @@
+/**
+ * Canonical API error codes and i18n message keys (`errors.*`).
+ * Responses never return hard-coded English sentences as the primary user message.
+ */
+export const ERROR_CODES = {
+  VALIDATION_ERROR: 'VALIDATION_ERROR',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  FORBIDDEN: 'FORBIDDEN',
+  NOT_FOUND: 'NOT_FOUND',
+  CONFLICT: 'CONFLICT',
+  RATE_LIMITED: 'RATE_LIMITED',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  ACCOUNT_PENDING_APPROVAL: 'ACCOUNT_PENDING_APPROVAL',
+  ACCOUNT_SUSPENDED: 'ACCOUNT_SUSPENDED',
+  ACCOUNT_DEACTIVATED: 'ACCOUNT_DEACTIVATED',
+  TOKEN_REUSE_DETECTED: 'TOKEN_REUSE_DETECTED',
+  PHARMACIST_NOT_APPROVED: 'PHARMACIST_NOT_APPROVED',
+
+  STOCK_UNAVAILABLE: 'STOCK_UNAVAILABLE',
+  LIMIT_REACHED: 'LIMIT_REACHED',
+  PRESCRIPTION_REQUIRED: 'PRESCRIPTION_REQUIRED',
+  PRESCRIPTION_INVALID: 'PRESCRIPTION_INVALID',
+  IDEMPOTENCY_CONFLICT: 'IDEMPOTENCY_CONFLICT',
+  RESERVATION_NOT_ACTIVE: 'RESERVATION_NOT_ACTIVE',
+  PICKUP_CODE_MISMATCH: 'PICKUP_CODE_MISMATCH',
+  INVALID_STOCK_REDUCTION: 'INVALID_STOCK_REDUCTION',
+
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  INVALID_FILE_TYPE: 'INVALID_FILE_TYPE',
+  PRESCRIPTION_IN_USE: 'PRESCRIPTION_IN_USE',
+
+  CAREGIVER_LINK_NOT_APPROVED: 'CAREGIVER_LINK_NOT_APPROVED',
+  CAREGIVER_LINK_EXISTS: 'CAREGIVER_LINK_EXISTS',
+
+  TELEGRAM_TOKEN_INVALID: 'TELEGRAM_TOKEN_INVALID',
+  TELEGRAM_TOKEN_EXPIRED: 'TELEGRAM_TOKEN_EXPIRED',
+} as const;
+
+export type ErrorCode = (typeof ERROR_CODES)[keyof typeof ERROR_CODES];
+
+export const ERROR_MESSAGE_KEYS: Record<ErrorCode, string> = {
+  VALIDATION_ERROR: 'errors.validationError',
+  UNAUTHORIZED: 'errors.unauthorized',
+  FORBIDDEN: 'errors.forbidden',
+  NOT_FOUND: 'errors.notFound',
+  CONFLICT: 'errors.conflict',
+  RATE_LIMITED: 'errors.rateLimited',
+  INTERNAL_ERROR: 'errors.internalError',
+
+  INVALID_CREDENTIALS: 'errors.invalidCredentials',
+  ACCOUNT_PENDING_APPROVAL: 'errors.accountPendingApproval',
+  ACCOUNT_SUSPENDED: 'errors.accountSuspended',
+  ACCOUNT_DEACTIVATED: 'errors.accountDeactivated',
+  TOKEN_REUSE_DETECTED: 'errors.tokenReuseDetected',
+  PHARMACIST_NOT_APPROVED: 'errors.pharmacistNotApproved',
+
+  STOCK_UNAVAILABLE: 'errors.stockUnavailable',
+  LIMIT_REACHED: 'errors.limitReached',
+  PRESCRIPTION_REQUIRED: 'errors.prescriptionRequired',
+  PRESCRIPTION_INVALID: 'errors.prescriptionInvalid',
+  IDEMPOTENCY_CONFLICT: 'errors.idempotencyConflict',
+  RESERVATION_NOT_ACTIVE: 'errors.reservationNotActive',
+  PICKUP_CODE_MISMATCH: 'errors.pickupCodeMismatch',
+  INVALID_STOCK_REDUCTION: 'errors.invalidStockReduction',
+
+  FILE_TOO_LARGE: 'errors.fileTooLarge',
+  INVALID_FILE_TYPE: 'errors.invalidFileType',
+  PRESCRIPTION_IN_USE: 'errors.prescriptionInUse',
+
+  CAREGIVER_LINK_NOT_APPROVED: 'errors.caregiverLinkNotApproved',
+  CAREGIVER_LINK_EXISTS: 'errors.caregiverLinkExists',
+
+  TELEGRAM_TOKEN_INVALID: 'errors.telegramTokenInvalid',
+  TELEGRAM_TOKEN_EXPIRED: 'errors.telegramTokenExpired',
+};

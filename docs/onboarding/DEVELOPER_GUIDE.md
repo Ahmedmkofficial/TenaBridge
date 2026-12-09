@@ -288,3 +288,18 @@ GitHub Issues are mapped to each team member's domain:
   2. Tag the relevant domain owner with clear context on what is needed.
   3. Update your issue status or notify the team lead so priorities can be rebalanced.
 - Do not make assumptions or invent placeholder implementations for another developer's domain. Coordinate early to keep our modular architecture clean and consistent.
+
+---
+
+## 11. Architecture v2 (Proposed Baseline)
+
+The proposed Architecture v2 specification, contracts, and local database infrastructure live in the following documents:
+
+- **Decisions & Rules**: [`docs/PROJECT_STATE.md`](../PROJECT_STATE.md) — product decisions (`D-01`–`D-10`), atomic reservation algorithm, RBAC matrix, and error envelope rules.
+- **Architecture & Diagrams**: [`docs/architecture/ARCHITECTURE.md`](../architecture/ARCHITECTURE.md) — Mermaid system context, container topology, reserve sequence, reservation state machine, Prisma ER diagram, and double-booking prevention explanation.
+- **API Contract**: [`docs/api/openapi.yaml`](../api/openapi.yaml) — OpenAPI 3.1 contract for `/api/v1` endpoints, envelopes, pagination, `Idempotency-Key`, rate limits, and role annotations.
+- **Architecture Decision Records**: [`docs/decisions/`](../decisions/) (`0001`–`0006`) covering inventory reservation, PostgreSQL outbox without Redis, i18n, single responsive PWA, prescription vault, and JWT + rotating refresh auth.
+- **Database Schema**: [`apps/api/prisma/schema.prisma`](../../apps/api/prisma/schema.prisma) — canonical PostgreSQL schema proposal.
+- **Design Brief**: [`docs/DESIGN.md`](../DESIGN.md) — design tokens, typography (`Inter` + `Noto Sans Ethiopic`), component kit, and accessibility bar.
+- **Shared Contracts**: [`packages/shared/src/index.ts`](../../packages/shared/src/index.ts) — `@tenabridge/shared` enums, Zod schemas, error codes, notification types, supported locales, and envelope types.
+- **Local Infrastructure**: [`infrastructure/docker/docker-compose.yml`](../../infrastructure/docker/docker-compose.yml) and [`infrastructure/README.md`](../../infrastructure/README.md) — PostgreSQL 16 service with named volume and healthcheck.

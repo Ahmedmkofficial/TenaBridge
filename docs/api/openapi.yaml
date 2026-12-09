@@ -1,0 +1,2660 @@
+openapi: 3.1.0
+info:
+  title: TenaBridge API
+  version: 1.0.0
+  summary: Community pharmacy stock search, reservation, prescription vault, and chronic-care adherence API.
+  description: |
+    Canonical REST contract for TenaBridge v1 (`/api/v1`).
+
+    ## Conventions
+    - **Money:** ETB formatted as `Decimal(10, 2)` serialized as numeric strings or numbers with 2 decimal places (`"245.00"`).
+    - **Timestamps:** ISO-8601 UTC (`date-time`).
+    - **IDs:** UUID v4 (`uuid`).
+    - **Response Envelope:** All JSON responses wrap payloads in `{ "data": ... }` (with optional `"meta"` for pagination) or `{ "error": { "code", "messageKey", "details", "requestId" } }`.
+    - **Errors & i18n:** Errors return a translation `messageKey` (never hard-coded English user text).
+    - **Auth:** Short-lived JWT access token (`Authorization: Bearer <token>`, 15 min) + rotating refresh token in an `httpOnly` cookie (`refreshToken`).
+    - **RBAC:** Every protected operation declares allowed roles in its description and `x-roles` extension. Both role and resource ownership are enforced server-side.
+  contact:
+    name: TenaBridge Engineering
+  license:
+    name: Proprietary (TenaBridge Capstone Project)
+    identifier: LicenseRef-Private
+
+servers:
+  - url: /api/v1
+    description: TenaBridge API v1 base path (e.g. local http://localhost:4000/api/v1)
+
+tags:
+  - name: Health
+    description: Service liveness and readiness
+  - name: Auth
+    description: Registration, login, token rotation, profile, and password management
+  - name: Medicines
+    description: Public/authenticated medicine search and offer details
+  - name: Reservations
+    description: Patient stock reservation lifecycle
+  - name: Prescriptions
+    description: Patient prescription vault and pharmacist pickup viewing
+  - name: Medications & Doses
+    description: Chronic-care medication schedules and offline-capable dose sync
+  - name: Caregivers
+    description: Consent-gated caregiver linking and adherence access
+  - name: Pharmacy
+    description: Pharmacist inventory, reservation queue, and pickup verification
+  - name: Telegram
+    description: One-time Telegram bot linking
+  - name: Notifications
+    description: In-app notification inbox
+  - name: Admin
+    description: User management, pharmacist verification, and audit logs
+  - name: Reports
+    description: Aggregated adherence and reservation reports (JSON, CSV, PDF)
+
+paths:
+  /health:
+    get:
+      tags: [Health]
+      operationId: getHealth
+      summary: Service health check
+      description: 'Public health check endpoint. Roles: public.'
+      x-roles: [PUBLIC]
+      security: []
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [status, timestamp]
+                    properties:
+                      status:
+                        type: string
+                        enum: [ok]
+                      timestamp:
+                        type: string
+                        format: date-time
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: registerPatient
+      summary: Register a new patient account
+      description: 'Creates an active patient user and patient profile, issues access and refresh tokens. Roles: public.'
+      x-roles: [PUBLIC]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPatientRequest'
+      responses:
+        '201':
+          description: Patient registered
+          headers:
+            Set-Cookie:
+              description: Sets httpOnly rotating `refreshToken` cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponseEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/register-pharmacist:
+    post:
+      tags: [Auth]
+      operationId: registerPharmacist
+      summary: Register a pharmacist and pharmacy for admin approval
+      description: 'Creates a user in `PENDING_APPROVAL` status and a pharmacy in `PENDING` verification status. Roles: public.'
+      x-roles: [PUBLIC]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterPharmacistRequest'
+      responses:
+        '201':
+          description: Pharmacist registration submitted for review
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [user, pharmacy]
+                    properties:
+                      user:
+                        $ref: '#/components/schemas/UserSummary'
+                      pharmacy:
+                        $ref: '#/components/schemas/PharmacySummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Authenticate with phone or email and password
+      description: 'Verifies credentials using Argon2id, returns short-lived JWT access token and sets httpOnly refresh cookie. Roles: public.'
+      x-roles: [PUBLIC]
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login succeeded
+          headers:
+            Set-Cookie:
+              description: Sets httpOnly rotating `refreshToken` cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponseEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      operationId: refreshToken
+      summary: Rotate refresh token and issue new access token
+      description: 'Validates the `refreshToken` httpOnly cookie, revokes the used token, detects reuse (revoking all user tokens), and issues a fresh pair. Roles: authenticated via refresh cookie.'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - RefreshCookie: []
+      responses:
+        '200':
+          description: Token rotated
+          headers:
+            Set-Cookie:
+              description: Rotated httpOnly `refreshToken` cookie.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponseEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Revoke current refresh token and clear cookie
+      description: 'Revokes the active refresh token and clears the cookie. Roles: any authenticated user.'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessFlagEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getMe
+      summary: Get current authenticated user profile
+      description: 'Returns user profile, role, status, and preferredLocale. Roles: any authenticated user.'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      responses:
+        '200':
+          description: Current user profile
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      tags: [Auth]
+      operationId: updateMe
+      summary: Update current user profile or preferred locale
+      description: "Updates user's firstName, lastName, preferredLocale, or patient subCity. Roles: any authenticated user."
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Profile updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/change-password:
+    post:
+      tags: [Auth]
+      operationId: changePassword
+      summary: Change current user password
+      description: 'Verifies current password and updates Argon2id hash, revoking older refresh tokens. Roles: any authenticated user.'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChangePasswordRequest'
+      responses:
+        '200':
+          description: Password updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessFlagEnvelope'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /medicines/search:
+    get:
+      tags: [Medicines]
+      operationId: searchMedicines
+      summary: Search verified pharmacy medicine offers
+      description: |
+        Trigram similarity search across generic, brand, and localized names. Returns offers only from verified pharmacies (`verificationStatus = VERIFIED`, `isListed = true`).
+        Sorting is strictly restricted to `distance`, `price`, or `availability` (D-08).
+        Roles: PATIENT, PHARMACIST, ADMIN (and public preview if unauthenticated).
+      x-roles: [PUBLIC, PATIENT, PHARMACIST, ADMIN]
+      security:
+        - {}
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Medicine name or strength query string
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 120
+        - name: subCity
+          in: query
+          required: false
+          description: Filter by Addis Ababa sub-city
+          schema:
+            type: string
+        - name: lat
+          in: query
+          required: false
+          description: User latitude for Haversine distance calculation
+          schema:
+            type: number
+            minimum: -90
+            maximum: 90
+        - name: lng
+          in: query
+          required: false
+          description: User longitude for Haversine distance calculation
+          schema:
+            type: number
+            minimum: -180
+            maximum: 180
+        - name: sort
+          in: query
+          required: false
+          description: Allowed fair ranking modes (D-08)
+          schema:
+            type: string
+            enum: [distance, price, availability]
+            default: availability
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated list of matching pharmacy offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OfferSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /offers/{inventoryId}:
+    get:
+      tags: [Medicines]
+      operationId: getOfferById
+      summary: Get detailed pharmacy offer information
+      description: 'Returns medicine, pharmacy, available quantity, price, and current hold duration setting. Roles: PATIENT, PHARMACIST, ADMIN (or public).'
+      x-roles: [PUBLIC, PATIENT, PHARMACIST, ADMIN]
+      security:
+        - {}
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/InventoryIdParam'
+      responses:
+        '200':
+          description: Offer details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/OfferDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reservations:
+    post:
+      tags: [Reservations]
+      operationId: createReservation
+      summary: Reserve stock at a pharmacy (atomic & idempotent)
+      description: |
+        Atomically reserves stock via conditional UPDATE (`quantityTotal - quantityReserved >= quantity`).
+        Enforces `reservation.maxActivePerPatient`, prescription requirement when `medicine.requiresPrescription` is true, and idempotency via `Idempotency-Key`.
+        Roles: PATIENT (own account only).
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKeyHeader'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReservationRequest'
+      responses:
+        '201':
+          description: Reservation created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservationDetail'
+        '200':
+          description: Idempotent replay returning previously created reservation
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservationDetail'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Stock unavailable, max active limit reached, or idempotency payload conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '422':
+          description: Prescription required or prescription invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+    get:
+      tags: [Reservations]
+      operationId: listPatientReservations
+      summary: List reservations for the authenticated patient
+      description: 'Returns paginated reservations owned by the patient. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ReservationStatus'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Patient reservation list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ReservationDetail'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reservations/{id}:
+    get:
+      tags: [Reservations]
+      operationId: getPatientReservation
+      summary: Get reservation details
+      description: 'Returns reservation details if owned by the authenticated patient. Roles: PATIENT (owner).'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Reservation details
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /reservations/{id}/cancel:
+    post:
+      tags: [Reservations]
+      operationId: cancelReservation
+      summary: Cancel an active reservation and release stock
+      description: "Cancels a patient's own `ACTIVE` or `PENDING_REVIEW` reservation in a transaction, releases reserved stock, and records a `RELEASE` movement. Roles: PATIENT (owner)."
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                reason:
+                  type: string
+                  maxLength: 300
+      responses:
+        '200':
+          description: Reservation cancelled
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservationDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /prescriptions:
+    post:
+      tags: [Prescriptions]
+      operationId: uploadPrescription
+      summary: Upload a prescription image or PDF to the vault
+      description: 'Accepts JPEG, PNG, or PDF up to 5 MB; validates magic bytes and stores privately outside public paths. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                label:
+                  type: string
+                  maxLength: 120
+                validUntil:
+                  type: string
+                  format: date-time
+      responses:
+        '201':
+          description: Prescription uploaded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PrescriptionSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: File exceeds 5 MB limit
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    get:
+      tags: [Prescriptions]
+      operationId: listPrescriptions
+      summary: List own prescriptions
+      description: 'Returns non-deleted prescriptions belonging to the patient. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated prescription list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PrescriptionSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /prescriptions/{id}:
+    delete:
+      tags: [Prescriptions]
+      operationId: deletePrescription
+      summary: Soft-delete a prescription
+      description: "Soft-deletes a patient's own prescription when not bound to an active reservation. Roles: PATIENT (owner)."
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Prescription deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessFlagEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /prescriptions/{id}/file:
+    get:
+      tags: [Prescriptions]
+      operationId: getPrescriptionFile
+      summary: Download or stream a prescription file
+      description: 'Streams the raw prescription file only to the owning patient or an approved pharmacist whose pharmacy holds a reservation referencing that prescription (D-09). Roles: PATIENT (owner), PHARMACIST (reservation-linked pharmacy).'
+      x-roles: [PATIENT, PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Binary prescription file stream
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /medications:
+    get:
+      tags: [Medications & Doses]
+      operationId: listMedications
+      summary: List patient's tracked medications
+      description: 'Returns medications for the authenticated patient. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: activeOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Medication list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/MedicationItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Medications & Doses]
+      operationId: createMedication
+      summary: Add a medication to the patient's tracker
+      description: 'Creates a catalog-linked or custom medication with schedule times and low-supply threshold. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateMedicationRequest'
+      responses:
+        '201':
+          description: Medication created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MedicationItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /medications/{id}:
+    get:
+      tags: [Medications & Doses]
+      operationId: getMedication
+      summary: Get medication details
+      description: 'Returns a tracked medication owned by the authenticated patient. Roles: PATIENT (owner).'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Medication item
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MedicationItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Medications & Doses]
+      operationId: updateMedication
+      summary: Update a tracked medication
+      description: 'Updates quantity, schedule, threshold, or active flag. Roles: PATIENT (owner).'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMedicationRequest'
+      responses:
+        '200':
+          description: Medication updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MedicationItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Medications & Doses]
+      operationId: deactivateMedication
+      summary: Deactivate a tracked medication
+      description: 'Marks a patient medication inactive (`isActive = false`). Roles: PATIENT (owner).'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Medication deactivated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SuccessFlagEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /doses/sync:
+    post:
+      tags: [Medications & Doses]
+      operationId: syncDoses
+      summary: Batch-sync offline and online dose records idempotently
+      description: 'Accepts a batch of dose records keyed by client-generated UUID (`id`). Replaying the same UUID never creates duplicates. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SyncDosesRequest'
+      responses:
+        '200':
+          description: Dose batch synchronized
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    required: [syncedCount, records]
+                    properties:
+                      syncedCount:
+                        type: integer
+                        minimum: 0
+                      records:
+                        type: array
+                        items:
+                          $ref: '#/components/schemas/DoseRecordItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /doses:
+    get:
+      tags: [Medications & Doses]
+      operationId: listDoses
+      summary: List dose records for the authenticated patient
+      description: 'Returns scheduled/logged doses filtered by date range, medication, or status. Roles: PATIENT.'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: medicationId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/DoseStatus'
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Dose records
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DoseRecordItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /caregiver-links:
+    get:
+      tags: [Caregivers]
+      operationId: listCaregiverLinks
+      summary: List caregiver links for current patient or caregiver
+      description: 'Returns caregiver links where the authenticated user is either the patient or the caregiver. Roles: PATIENT, CAREGIVER.'
+      x-roles: [PATIENT, CAREGIVER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Caregiver link list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/CaregiverLinkItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Caregivers]
+      operationId: requestCaregiverLink
+      summary: Request access to follow a patient's adherence
+      description: 'Creates a `PENDING` caregiver link targeting a patient identified by phone or email. Roles: CAREGIVER.'
+      x-roles: [CAREGIVER]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateCaregiverLinkRequest'
+      responses:
+        '201':
+          description: Caregiver link requested
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaregiverLinkItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /caregiver-links/{id}/approve:
+    post:
+      tags: [Caregivers]
+      operationId: approveCaregiverLink
+      summary: Approve a pending caregiver link
+      description: 'Transitions a `PENDING` caregiver link to `APPROVED`. Roles: PATIENT (owner of the link).'
+      x-roles: [PATIENT]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Caregiver link approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaregiverLinkItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /caregiver-links/{id}/revoke:
+    post:
+      tags: [Caregivers]
+      operationId: revokeCaregiverLink
+      summary: Revoke a caregiver link
+      description: 'Transitions a link to `REVOKED`. Roles: PATIENT (link owner) or CAREGIVER (link requester).'
+      x-roles: [PATIENT, CAREGIVER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Caregiver link revoked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/CaregiverLinkItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /caregiver/patients/{id}/adherence:
+    get:
+      tags: [Caregivers]
+      operationId: getCaregiverPatientAdherence
+      summary: View adherence summary for an approved patient
+      description: 'Returns adherence rate and recent dose summaries only if an `APPROVED` CaregiverLink exists for that patient. Roles: CAREGIVER.'
+      x-roles: [CAREGIVER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Patient adherence summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PatientAdherenceSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /pharmacy/inventory:
+    get:
+      tags: [Pharmacy]
+      operationId: getPharmacyInventory
+      summary: List own pharmacy inventory
+      description: "Lists inventory items for the approved pharmacist's own pharmacy. Roles: PHARMACIST (approved)."
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Pharmacy inventory list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PharmacyInventoryItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      tags: [Pharmacy]
+      operationId: upsertPharmacyInventory
+      summary: Upsert or adjust stock and price in own pharmacy inventory
+      description: "Updates or creates an inventory row for the approved pharmacist's pharmacy, writes a `StockMovement`, and rejects setting `quantityTotal < quantityReserved`. Roles: PHARMACIST (approved)."
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertInventoryRequest'
+      responses:
+        '200':
+          description: Inventory item updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PharmacyInventoryItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /pharmacy/reservations:
+    get:
+      tags: [Pharmacy]
+      operationId: listPharmacyReservations
+      summary: List reservations belonging to the pharmacist's pharmacy
+      description: 'Returns pharmacy reservations with patient first name and masked phone only (D-09). Roles: PHARMACIST (approved).'
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/ReservationStatus'
+        - name: code
+          in: query
+          required: false
+          description: Filter by pickup code (e.g. TB-7K4P9Q)
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Pharmacy reservation queue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PharmacyReservationItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /pharmacy/reservations/{id}/collect:
+    post:
+      tags: [Pharmacy]
+      operationId: collectReservation
+      summary: Verify pickup code and mark reservation collected
+      description: 'Locks the reservation row, verifies pickup code and prescription (if required), transitions `ACTIVE -> COLLECTED`, decrements `quantityTotal` and `quantityReserved`, and logs `StockMovement(COLLECT)`. Roles: PHARMACIST (approved, own pharmacy).'
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CollectReservationRequest'
+      responses:
+        '200':
+          description: Reservation marked as collected
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PharmacyReservationItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /telegram/link-token:
+    post:
+      tags: [Telegram]
+      operationId: createTelegramLinkToken
+      summary: Generate a one-time Telegram deep-link token
+      description: 'Generates a short-lived token (stored hashed in `TelegramLinkToken`) and returns the deep link for `/start <token>`. Roles: any authenticated user.'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      responses:
+        '201':
+          description: Link token created
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TelegramLinkTokenResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+
+  /notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: List in-app notifications for current user
+      description: 'Returns paginated in-app notifications (`type` + `params` for client-side localization). Roles: any authenticated user.'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: unreadOnly
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Notification list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/NotificationItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /notifications/{id}/read:
+    post:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: Mark an in-app notification as read
+      description: 'Marks a notification owned by the authenticated user as `READ`. Roles: any authenticated user (owner).'
+      x-roles: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      responses:
+        '200':
+          description: Notification marked read
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/NotificationItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: listAdminUsers
+      summary: List users for administration
+      description: 'Returns paginated users filterable by role, status, or query. Roles: ADMIN.'
+      x-roles: [ADMIN]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: role
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Role'
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AccountStatus'
+        - name: q
+          in: query
+          required: false
+          schema:
+            type: string
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Paginated user list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/UserSummary'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/users/{id}/status:
+    patch:
+      tags: [Admin]
+      operationId: updateUserStatus
+      summary: Suspend or reactivate a user account
+      description: 'Updates user `status` (`ACTIVE`, `SUSPENDED`, `DEACTIVATED`) and writes an `AuditLog` entry. Roles: ADMIN.'
+      x-roles: [ADMIN]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserStatusRequest'
+      responses:
+        '200':
+          description: User status updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/UserSummary'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/pharmacists/pending:
+    get:
+      tags: [Admin]
+      operationId: listPendingPharmacists
+      summary: List pending pharmacist registrations
+      description: 'Returns pharmacist accounts in `PENDING_APPROVAL` with their linked pharmacy license details. Roles: ADMIN.'
+      x-roles: [ADMIN]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Pending pharmacist list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PendingPharmacistItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /admin/pharmacists/{id}/approve:
+    post:
+      tags: [Admin]
+      operationId: approvePharmacist
+      summary: Approve or reject a pending pharmacist registration
+      description: 'Updates pharmacist account status (`ACTIVE` or `DEACTIVATED`), pharmacy `verificationStatus` (`VERIFIED` or `REJECTED`), and writes an `AuditLog` entry. Roles: ADMIN.'
+      x-roles: [ADMIN]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ResourceIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApprovePharmacistRequest'
+      responses:
+        '200':
+          description: Pharmacist decision recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PendingPharmacistItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /admin/audit:
+    get:
+      tags: [Admin]
+      operationId: listAuditLogs
+      summary: Query system audit logs
+      description: 'Returns paginated audit log entries (no health data or secrets). Roles: ADMIN.'
+      x-roles: [ADMIN]
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: action
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: actorId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/LimitParam'
+      responses:
+        '200':
+          description: Audit log entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditLogItem'
+                  meta:
+                    $ref: '#/components/schemas/PaginationMeta'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reports/adherence:
+    get:
+      tags: [Reports]
+      operationId: getAdherenceReport
+      summary: Generate adherence report (JSON, CSV, or PDF)
+      description: |
+        Scoped by role: PATIENT receives own adherence; ADMIN and PROGRAMME_MANAGER receive aggregated metrics only (never individual patient identities for PROGRAMME_MANAGER).
+        Roles: PATIENT, ADMIN, PROGRAMME_MANAGER.
+      x-roles: [PATIENT, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportFormatParam'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: subCity
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Aggregated adherence report in JSON, CSV, or PDF
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/AdherenceReport'
+            text/csv:
+              schema:
+                type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+  /reports/reservations:
+    get:
+      tags: [Reports]
+      operationId: getReservationsReport
+      summary: Generate reservations report (JSON, CSV, or PDF)
+      description: |
+        Scoped by role: PATIENT receives own reservations summary; PHARMACIST receives own pharmacy summary; ADMIN and PROGRAMME_MANAGER receive aggregated platform metrics.
+        Roles: PATIENT, PHARMACIST, ADMIN, PROGRAMME_MANAGER.
+      x-roles: [PATIENT, PHARMACIST, ADMIN, PROGRAMME_MANAGER]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ReportFormatParam'
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+        - name: subCity
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Reservations summary report in JSON, CSV, or PDF
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReservationsReport'
+            text/csv:
+              schema:
+                type: string
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+    RefreshCookie:
+      type: apiKey
+      in: cookie
+      name: refreshToken
+
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    LimitParam:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    ResourceIdParam:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    InventoryIdParam:
+      name: inventoryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    IdempotencyKeyHeader:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated idempotency key (UUID recommended) ensuring safe retries.
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    ReportFormatParam:
+      name: format
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [json, csv, pdf]
+        default: json
+
+  responses:
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Unauthorized:
+      description: Authentication missing, invalid, or expired
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    Forbidden:
+      description: Authenticated user lacks role, approval, or resource ownership
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    ConflictError:
+      description: State or uniqueness conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+    RateLimited:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          description: Seconds to wait before retrying
+          schema:
+            type: integer
+        X-RateLimit-Limit:
+          schema:
+            type: integer
+        X-RateLimit-Remaining:
+          schema:
+            type: integer
+        X-RateLimit-Reset:
+          schema:
+            type: integer
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorEnvelope'
+
+  schemas:
+    Role:
+      type: string
+      enum: [PATIENT, PHARMACIST, CAREGIVER, ADMIN, PROGRAMME_MANAGER]
+    AccountStatus:
+      type: string
+      enum: [PENDING_APPROVAL, ACTIVE, SUSPENDED, DEACTIVATED]
+    VerificationStatus:
+      type: string
+      enum: [PENDING, VERIFIED, REJECTED]
+    MedicineForm:
+      type: string
+      enum: [TABLET, CAPSULE, SYRUP, INJECTION, INHALER, CREAM, DROPS, OTHER]
+    ReservationStatus:
+      type: string
+      enum: [PENDING_REVIEW, ACTIVE, COLLECTED, EXPIRED, CANCELLED, REJECTED]
+    PrescriptionStatus:
+      type: string
+      enum: [UNVERIFIED, VERIFIED, REJECTED, EXPIRED]
+    DoseStatus:
+      type: string
+      enum: [PENDING, TAKEN, MISSED, SKIPPED]
+    DoseSource:
+      type: string
+      enum: [ONLINE, OFFLINE_SYNC]
+    LinkStatus:
+      type: string
+      enum: [PENDING, APPROVED, REVOKED]
+    NotificationChannel:
+      type: string
+      enum: [IN_APP, TELEGRAM]
+    NotificationStatus:
+      type: string
+      enum: [PENDING, SENT, FAILED, READ]
+    SupportedLocale:
+      type: string
+      enum: [am, en]
+
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, messageKey, requestId]
+          properties:
+            code:
+              type: string
+              examples: [STOCK_UNAVAILABLE]
+            messageKey:
+              type: string
+              examples: [errors.stockUnavailable]
+            details:
+              type: object
+              additionalProperties: true
+            requestId:
+              type: string
+
+    SuccessFlagEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [success]
+          properties:
+            success:
+              type: boolean
+
+    PaginationMeta:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        limit:
+          type: integer
+          minimum: 1
+        total:
+          type: integer
+          minimum: 0
+        totalPages:
+          type: integer
+          minimum: 0
+
+    UserSummary:
+      type: object
+      required: [id, firstName, lastName, role, status, preferredLocale, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        phone:
+          type: [string, 'null']
+        email:
+          type: [string, 'null']
+          format: email
+        firstName:
+          type: string
+        lastName:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        status:
+          $ref: '#/components/schemas/AccountStatus'
+        preferredLocale:
+          $ref: '#/components/schemas/SupportedLocale'
+        createdAt:
+          type: string
+          format: date-time
+
+    RegisterPatientRequest:
+      type: object
+      required: [firstName, lastName, password]
+      properties:
+        phone:
+          type: string
+          description: E.164 Ethiopian or international phone number (phone or email required)
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        subCity:
+          type: string
+          maxLength: 80
+        preferredLocale:
+          $ref: '#/components/schemas/SupportedLocale'
+
+    RegisterPharmacistRequest:
+      type: object
+      required: [firstName, lastName, password, pharmacy]
+      properties:
+        phone:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        preferredLocale:
+          $ref: '#/components/schemas/SupportedLocale'
+        pharmacy:
+          type: object
+          required: [name, licenseNumber, subCity, address, latitude, longitude, phone]
+          properties:
+            name:
+              type: string
+            licenseNumber:
+              type: string
+            subCity:
+              type: string
+            woreda:
+              type: string
+            address:
+              type: string
+            latitude:
+              type: number
+            longitude:
+              type: number
+            phone:
+              type: string
+
+    LoginRequest:
+      type: object
+      required: [identifier, password]
+      properties:
+        identifier:
+          type: string
+          description: Phone number (E.164) or email address
+        password:
+          type: string
+          minLength: 1
+
+    AuthResponseEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          type: object
+          required: [accessToken, expiresInSeconds, user]
+          properties:
+            accessToken:
+              type: string
+            expiresInSeconds:
+              type: integer
+              examples: [900]
+            user:
+              $ref: '#/components/schemas/UserSummary'
+
+    UpdateProfileRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 80
+        preferredLocale:
+          $ref: '#/components/schemas/SupportedLocale'
+        subCity:
+          type: string
+          maxLength: 80
+
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 128
+
+    PharmacySummary:
+      type: object
+      required: [id, name, subCity, address, latitude, longitude, phone, verificationStatus]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        licenseNumber:
+          type: string
+        subCity:
+          type: string
+        woreda:
+          type: [string, 'null']
+        address:
+          type: string
+        latitude:
+          type: number
+        longitude:
+          type: number
+        phone:
+          type: string
+        verificationStatus:
+          $ref: '#/components/schemas/VerificationStatus'
+
+    MedicineSummary:
+      type: object
+      required: [id, genericName, strength, form, requiresPrescription]
+      properties:
+        id:
+          type: string
+          format: uuid
+        genericName:
+          type: string
+        brandName:
+          type: [string, 'null']
+        strength:
+          type: string
+        form:
+          $ref: '#/components/schemas/MedicineForm'
+        requiresPrescription:
+          type: boolean
+        localizedNames:
+          type: [object, 'null']
+          additionalProperties:
+            type: string
+
+    OfferSummary:
+      type: object
+      required: [inventoryId, medicine, pharmacy, price, quantityAvailable, stockLevel]
+      properties:
+        inventoryId:
+          type: string
+          format: uuid
+        medicine:
+          $ref: '#/components/schemas/MedicineSummary'
+        pharmacy:
+          $ref: '#/components/schemas/PharmacySummary'
+        price:
+          type: string
+          description: ETB decimal(10,2)
+          examples: ['245.00']
+        quantityAvailable:
+          type: integer
+          minimum: 0
+        stockLevel:
+          type: string
+          enum: [IN_STOCK, LOW_STOCK, OUT_OF_STOCK]
+        distanceKm:
+          type: [number, 'null']
+
+    OfferDetail:
+      allOf:
+        - $ref: '#/components/schemas/OfferSummary'
+        - type: object
+          required: [holdHours]
+          properties:
+            holdHours:
+              type: integer
+              minimum: 1
+
+    CreateReservationRequest:
+      type: object
+      required: [inventoryId, quantity]
+      properties:
+        inventoryId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 20
+        prescriptionId:
+          type: [string, 'null']
+          format: uuid
+
+    ReservationDetail:
+      type: object
+      required:
+        [id, code, inventoryId, pharmacyId, quantity, unitPrice, status, expiresAt, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          examples: [TB-7K4P9Q]
+        inventoryId:
+          type: string
+          format: uuid
+        pharmacyId:
+          type: string
+          format: uuid
+        prescriptionId:
+          type: [string, 'null']
+          format: uuid
+        quantity:
+          type: integer
+        unitPrice:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        expiresAt:
+          type: string
+          format: date-time
+        collectedAt:
+          type: [string, 'null']
+          format: date-time
+        cancelledAt:
+          type: [string, 'null']
+          format: date-time
+        cancelReason:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+        pharmacy:
+          $ref: '#/components/schemas/PharmacySummary'
+        medicine:
+          $ref: '#/components/schemas/MedicineSummary'
+
+    PrescriptionSummary:
+      type: object
+      required: [id, label, mimeType, sizeBytes, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        label:
+          type: [string, 'null']
+        mimeType:
+          type: string
+          enum: [image/jpeg, image/png, application/pdf]
+        sizeBytes:
+          type: integer
+        status:
+          $ref: '#/components/schemas/PrescriptionStatus'
+        validUntil:
+          type: [string, 'null']
+          format: date-time
+        rejectionReason:
+          type: [string, 'null']
+        createdAt:
+          type: string
+          format: date-time
+
+    MedicationItem:
+      type: object
+      required:
+        - id
+        - unit
+        - currentQuantity
+        - dosePerTake
+        - scheduleTimes
+        - startDate
+        - lowSupplyThresholdDays
+        - isActive
+      properties:
+        id:
+          type: string
+          format: uuid
+        medicineId:
+          type: [string, 'null']
+          format: uuid
+        customName:
+          type: [string, 'null']
+        strengthNote:
+          type: [string, 'null']
+        unit:
+          type: string
+        currentQuantity:
+          type: integer
+          minimum: 0
+        dosePerTake:
+          type: integer
+          minimum: 1
+        scheduleTimes:
+          type: array
+          items:
+            type: string
+            pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: [string, 'null']
+          format: date
+        lowSupplyThresholdDays:
+          type: integer
+          minimum: 1
+        isActive:
+          type: boolean
+        notes:
+          type: [string, 'null']
+
+    CreateMedicationRequest:
+      type: object
+      required: [currentQuantity, dosePerTake, scheduleTimes, startDate]
+      properties:
+        medicineId:
+          type: [string, 'null']
+          format: uuid
+        customName:
+          type: [string, 'null']
+          maxLength: 160
+        strengthNote:
+          type: [string, 'null']
+          maxLength: 80
+        unit:
+          type: string
+          default: tablet
+        currentQuantity:
+          type: integer
+          minimum: 0
+        dosePerTake:
+          type: integer
+          minimum: 1
+        scheduleTimes:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: [string, 'null']
+          format: date
+        lowSupplyThresholdDays:
+          type: integer
+          minimum: 1
+          default: 7
+        notes:
+          type: [string, 'null']
+          maxLength: 500
+
+    UpdateMedicationRequest:
+      type: object
+      properties:
+        customName:
+          type: [string, 'null']
+        strengthNote:
+          type: [string, 'null']
+        unit:
+          type: string
+        currentQuantity:
+          type: integer
+          minimum: 0
+        dosePerTake:
+          type: integer
+          minimum: 1
+        scheduleTimes:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            pattern: '^([01]\d|2[0-3]):[0-5]\d$'
+        endDate:
+          type: [string, 'null']
+          format: date
+        lowSupplyThresholdDays:
+          type: integer
+          minimum: 1
+        isActive:
+          type: boolean
+        notes:
+          type: [string, 'null']
+
+    DoseRecordItem:
+      type: object
+      required: [id, medicationId, scheduledAt, status, source]
+      properties:
+        id:
+          type: string
+          format: uuid
+        medicationId:
+          type: string
+          format: uuid
+        scheduledAt:
+          type: string
+          format: date-time
+        takenAt:
+          type: [string, 'null']
+          format: date-time
+        status:
+          $ref: '#/components/schemas/DoseStatus'
+        source:
+          $ref: '#/components/schemas/DoseSource'
+        clientRecordedAt:
+          type: [string, 'null']
+          format: date-time
+        syncedAt:
+          type: [string, 'null']
+          format: date-time
+
+    SyncDosesRequest:
+      type: object
+      required: [records]
+      properties:
+        records:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            type: object
+            required: [id, medicationId, scheduledAt, status, source, clientRecordedAt]
+            properties:
+              id:
+                type: string
+                format: uuid
+              medicationId:
+                type: string
+                format: uuid
+              scheduledAt:
+                type: string
+                format: date-time
+              takenAt:
+                type: [string, 'null']
+                format: date-time
+              status:
+                $ref: '#/components/schemas/DoseStatus'
+              source:
+                $ref: '#/components/schemas/DoseSource'
+              clientRecordedAt:
+                type: string
+                format: date-time
+
+    CaregiverLinkItem:
+      type: object
+      required: [id, patientId, caregiverId, status, requestedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        patientId:
+          type: string
+          format: uuid
+        caregiverId:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/LinkStatus'
+        requestedAt:
+          type: string
+          format: date-time
+        approvedAt:
+          type: [string, 'null']
+          format: date-time
+        revokedAt:
+          type: [string, 'null']
+          format: date-time
+
+    CreateCaregiverLinkRequest:
+      type: object
+      properties:
+        patientPhone:
+          type: string
+        patientEmail:
+          type: string
+          format: email
+
+    PatientAdherenceSummary:
+      type: object
+      required: [patientId, firstName, adherencePercent30d, recentDoses]
+      properties:
+        patientId:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        adherencePercent30d:
+          type: number
+          minimum: 0
+          maximum: 100
+        recentDoses:
+          type: array
+          items:
+            $ref: '#/components/schemas/DoseRecordItem'
+
+    PharmacyInventoryItem:
+      type: object
+      required:
+        [id, pharmacyId, medicineId, quantityTotal, quantityReserved, price, isListed, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        pharmacyId:
+          type: string
+          format: uuid
+        medicineId:
+          type: string
+          format: uuid
+        quantityTotal:
+          type: integer
+          minimum: 0
+        quantityReserved:
+          type: integer
+          minimum: 0
+        price:
+          type: string
+        isListed:
+          type: boolean
+        updatedAt:
+          type: string
+          format: date-time
+        medicine:
+          $ref: '#/components/schemas/MedicineSummary'
+
+    UpsertInventoryRequest:
+      type: object
+      required: [medicineId, quantityTotal, price, isListed]
+      properties:
+        medicineId:
+          type: string
+          format: uuid
+        quantityTotal:
+          type: integer
+          minimum: 0
+        price:
+          type: string
+        isListed:
+          type: boolean
+        movementType:
+          type: string
+          enum: [RESTOCK, ADJUSTMENT]
+        note:
+          type: string
+          maxLength: 300
+
+    PharmacyReservationItem:
+      type: object
+      required:
+        - id
+        - code
+        - quantity
+        - unitPrice
+        - status
+        - expiresAt
+        - patientFirstName
+        - patientMaskedPhone
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+        quantity:
+          type: integer
+        unitPrice:
+          type: string
+        status:
+          $ref: '#/components/schemas/ReservationStatus'
+        expiresAt:
+          type: string
+          format: date-time
+        prescriptionId:
+          type: [string, 'null']
+          format: uuid
+        patientFirstName:
+          type: string
+        patientMaskedPhone:
+          type: string
+          examples: ['+2519****1234']
+        medicine:
+          $ref: '#/components/schemas/MedicineSummary'
+
+    CollectReservationRequest:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          minLength: 4
+          maxLength: 20
+        prescriptionVerified:
+          type: boolean
+        rejectionReason:
+          type: string
+          maxLength: 300
+
+    TelegramLinkTokenResponse:
+      type: object
+      required: [deepLinkUrl, expiresAt]
+      properties:
+        deepLinkUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+
+    NotificationItem:
+      type: object
+      required: [id, channel, type, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        channel:
+          $ref: '#/components/schemas/NotificationChannel'
+        type:
+          type: string
+        params:
+          type: [object, 'null']
+          additionalProperties: true
+        status:
+          $ref: '#/components/schemas/NotificationStatus'
+        createdAt:
+          type: string
+          format: date-time
+        sentAt:
+          type: [string, 'null']
+          format: date-time
+        readAt:
+          type: [string, 'null']
+          format: date-time
+
+    UpdateUserStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ACTIVE, SUSPENDED, DEACTIVATED]
+        reason:
+          type: string
+          maxLength: 300
+
+    PendingPharmacistItem:
+      type: object
+      required: [user, pharmacy]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserSummary'
+        pharmacy:
+          $ref: '#/components/schemas/PharmacySummary'
+
+    ApprovePharmacistRequest:
+      type: object
+      required: [approved]
+      properties:
+        approved:
+          type: boolean
+        reason:
+          type: string
+          maxLength: 300
+
+    AuditLogItem:
+      type: object
+      required: [id, action, createdAt]
+      properties:
+        id:
+          type: string
+          description: BigInt serialized as string
+        actorId:
+          type: [string, 'null']
+          format: uuid
+        action:
+          type: string
+        entityType:
+          type: [string, 'null']
+        entityId:
+          type: [string, 'null']
+        metadata:
+          type: [object, 'null']
+          additionalProperties: true
+        createdAt:
+          type: string
+          format: date-time
+
+    AdherenceReport:
+      type: object
+      required: [totalDoses, takenDoses, missedDoses, skippedDoses, adherenceRate]
+      properties:
+        totalDoses:
+          type: integer
+        takenDoses:
+          type: integer
+        missedDoses:
+          type: integer
+        skippedDoses:
+          type: integer
+        adherenceRate:
+          type: number
+
+    ReservationsReport:
+      type: object
+      required: [totalReservations, byStatus, noShowRate]
+      properties:
+        totalReservations:
+          type: integer
+        byStatus:
+          type: object
+          additionalProperties:
+            type: integer
+        noShowRate:
+          type: number

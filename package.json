@@ -24,7 +24,8 @@
     "db:test:setup": "pnpm --filter @tenabridge/api db:test:setup",
     "test:schema": "pnpm --filter @tenabridge/api test:schema",
     "test:auth": "pnpm --filter @tenabridge/api test:auth",
-    "test:inventory": "pnpm --filter @tenabridge/api test:inventory"
+    "test:inventory": "pnpm --filter @tenabridge/api test:inventory",
+    "check:i18n": "pnpm --filter @tenabridge/web check:i18n"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

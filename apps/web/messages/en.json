@@ -1,0 +1,43 @@
+{
+  "common": {
+    "appName": "TenaBridge",
+    "language": "Language",
+    "loading": "Loading...",
+    "logout": "Log out",
+    "search": "Search"
+  },
+  "auth": {
+    "loginTitle": "Sign in",
+    "registerTitle": "Create account",
+    "identifier": "Email or phone",
+    "email": "Email",
+    "phone": "Phone",
+    "password": "Password",
+    "firstName": "First name",
+    "lastName": "Last name",
+    "login": "Log in",
+    "register": "Create account",
+    "noAccount": "Do not have an account?",
+    "hasAccount": "Already have an account?",
+    "error": "Sign-in could not be completed.",
+    "mockNotice": "Mock mode uses demo authentication without a network."
+    ,"loading": "Loading..."
+  },
+  "nav": {
+    "home": "Home",
+    "search": "Search",
+    "medications": "Medications",
+    "reservations": "Reservations",
+    "profile": "Profile",
+    "inventory": "Inventory"
+  },
+  "patient": {
+    "welcome": "Welcome",
+    "searchTitle": "Find medicine",
+    "reserveDisabled": "Reservation will be available in the next release"
+  },
+  "pharmacist": {
+    "inventoryTitle": "Pharmacy inventory",
+    "approvedOnly": "Approved pharmacist only"
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "common": {
+    "appName": "ቴናብሪጅ",
+    "language": "ቋንቋ",
+    "loading": "በመጫን ላይ...",
+    "logout": "ውጣ",
+    "search": "ፈልግ"
+  },
+  "auth": {
+    "loginTitle": "ገብተው ይግቡ",
+    "registerTitle": "መለያ ይፍጠሩ",
+    "identifier": "ኢሜል ወይም ስልክ",
+    "email": "ኢሜል",
+    "phone": "ስልክ",
+    "password": "የይለፍ ቃል",
+    "firstName": "የመጀመሪያ ስም",
+    "lastName": "የአባት ስም",
+    "login": "ግባ",
+    "register": "መለያ ፍጠር",
+    "noAccount": "መለያ የለዎትም?",
+    "hasAccount": "መለያ አለዎት?",
+    "error": "መግባት አልተሳካም።",
+    "mockNotice": "የማሳያ ሁነታ በሚሰራበት ጊዜ ያለ አውታረ መረብ ማረጋገጫ ይጠቀማል።"
+    ,"loading": "በመጫን ላይ..."
+  },
+  "nav": {
+    "home": "መነሻ",
+    "search": "ፈልግ",
+    "medications": "መድሃኒቶች",
+    "reservations": "ቦታ ማስያዣዎች",
+    "profile": "መገለጫ",
+    "inventory": "ክምችት"
+  },
+  "patient": {
+    "welcome": "እንኳን ደህና መጡ",
+    "searchTitle": "መድሃኒት ይፈልጉ",
+    "reserveDisabled": "ቦታ ማስያዝ በቀጣይ ልቀት ይገኛል"
+  },
+  "pharmacist": {
+    "inventoryTitle": "የፋርማሲ ክምችት",
+    "approvedOnly": "የተፈቀደለት ፋርማሲስት ብቻ"
+  }
+}

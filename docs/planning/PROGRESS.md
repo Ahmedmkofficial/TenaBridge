@@ -4,13 +4,13 @@ Agents: update this file after every task. Keep it honest and short.
 
 ## Current phase
 
-Sprint 1 — Stage C search and stock API (`feat/sprint1`)
+Sprint 1 — Stage D web foundation (`feat/sprint1`)
 
-Stage C plan:
-1. Implement trigram medicine search, Haversine distance, sub-city filtering, and allowed sorting.
-2. Implement offer detail and pharmacist-owned inventory list/upsert/restock/adjust.
-3. Write StockMovement rows for every inventory change and enforce reserved-stock limits.
-4. Add Supertest coverage for matching, ranking, role denial, ownership, and validation; add DEMO curl examples.
+Stage D plan:
+1. Add Tailwind design tokens, Inter/Noto fonts, shared UI primitives, and PWA manifest.
+2. Add no-locale-prefix i18n with Amharic/English JSON files and a key parity check.
+3. Create auth, patient, and pharmacist route groups with role-aware layouts.
+4. Add a typed refresh-aware API client with mock mode and register/login screens.
 
 ## Plan for the current phase
 
@@ -24,6 +24,13 @@ Stage C plan:
 8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/planning/PR_0.md`.
 
 ## Done
+
+- **Stage D (`Web foundation`)**:
+  - Added Next.js 16 Tailwind 4 theme tokens, Inter and Noto Sans Ethiopic fonts, shared UI primitives, and PWA manifest metadata.
+  - Added `next-intl` with no locale prefix, cookie locale selection, Amharic/English message files, and a 31-key parity script.
+  - Added auth, patient, and pharmacist route groups with login/register screens, mobile bottom navigation, and desktop pharmacist sidebar.
+  - Added a typed API client with access-token refresh handling and `NEXT_PUBLIC_MOCK_MODE` demo authentication.
+  - Verified lint, typecheck, and i18n parity. The production build compiled and prerendered 13 pages before Next 16.4.4 stopped with a security upgrade recommendation.
 
 - **Stage C (`Search and stock API`)**:
   - Added public trigram search with sub-city filtering, Haversine distance, and distance/price/availability sorting.
@@ -65,8 +72,8 @@ Stage C plan:
 
 ## In progress / next steps (exact commands to resume)
 
-- Stage C complete. Next stage: Stage D web foundation.
-- Resume commands: `pnpm test:inventory`, `pnpm test:auth`, `pnpm test:schema`, `pnpm lint`, `pnpm typecheck`.
+- Stage D complete. Next stage: Stage E patient search and compare.
+- Resume commands: `pnpm check:i18n`, `pnpm lint`, `pnpm typecheck`, `pnpm test:inventory`, `pnpm test:auth`, `pnpm test:schema`.
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
 
@@ -88,6 +95,8 @@ Stage C plan:
 - Left `pnpm-workspace.yaml` uncommitted change (`esbuild: set this to true or false`) untouched and unstaged per `DEVELOPER_GUIDE.md` section 4.
 
 ## Blockers
+
+- **Next.js security stop (`apps/web`)**: Next 16.4.4 compiled and prerendered the Stage D routes, but the CLI stopped with `SecurityFatalError` and recommends `next upgrade --agent=security --internal-nudge-id=...`. Runtime smoke and final production build completion require an explicit security upgrade decision.
 
 - `pnpm install` fails on `ERR_PNPM_IGNORED_BUILDS` (`esbuild@0.28.2`) until the repository owner sets `esbuild` in `pnpm-workspace.yaml`.
 - `apps/web` `pnpm build` fails offline (`next/font/google`) and online (`SecurityFatalError` on `next@16.4.4`); left untouched per Phase 0 Task 1.

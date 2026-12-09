@@ -21,9 +21,10 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
   - `pnpm lint`: passed (4/4 packages: `@tenabridge/api`, `@tenabridge/shared`, `@tenabridge/web`, `@tenabridge/worker`).
   - `pnpm typecheck`: passed (4/4 packages).
   - `pnpm build`: passed for `@tenabridge/shared`, `@tenabridge/api`, `@tenabridge/worker`. `@tenabridge/web` failed in offline sandbox (`next/font/google` could not reach `fonts.googleapis.com` for `Geist` / `Geist_Mono`), and with network access compiled/prerendered 4/4 static pages before halting with `SecurityFatalError` recommending a Next.js security upgrade from `16.4.4`. Left untouched per Task 1 ("Fix nothing unrelated; just report").
+- **Task 2 (`docs/architecture/ARCHITECTURE.md`)**: Created system context, container, reserve sequence, reservation state machine, and full Prisma ER Mermaid diagrams, plus plain-language double-booking prevention explanation. Verified Prettier, `pnpm lint`, `pnpm typecheck`.
 
 ## In progress / next steps (exact commands to resume)
-- Task 2: Create `docs/architecture/ARCHITECTURE.md`.
+- Task 3: Create and lint `docs/api/openapi.yaml` (OpenAPI 3.1).
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
 - `pnpm-workspace.yaml` currently has uncommitted `esbuild: set this to true or false` causing `pnpm install` to exit with `ERR_PNPM_IGNORED_BUILDS` (needs repo-owner decision on `true` vs `false`, per `docs/onboarding/DEVELOPER_GUIDE.md` section 4).

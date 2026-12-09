@@ -1,13 +1,13 @@
-# AGENTS.md — rules for AI coding agents working on TenaBridge
+# Engineering rules for TenaBridge
 
-Applies to Antigravity, Gemini CLI, Claude Code, Codex, Copilot and any other agent. A human reviews everything you produce and must be able to explain it, so write clear code and explain non-obvious choices in short comments and in the PR description.
+Applies to every contributor and any automated tooling. A human reviews everything you produce and must be able to explain it, so write clear code and explain non-obvious choices in short comments and in the PR description.
 
 ## Read first, every session
 
 1. `docs/PROJECT_STATE.md` — decisions, algorithm, rules. If code and this file disagree, stop and report it. Do not silently pick one.
 2. `docs/DESIGN.md` — for any UI work.
 3. `apps/api/prisma/schema.prisma` — database truth.
-4. `docs/agy/PROGRESS.md` — what is already done, in progress, or blocked.
+4. `docs/planning/PROGRESS.md` — what is already done, in progress, or blocked.
 5. `apps/web/AGENTS.md` — this Next.js version differs from your training data. Read the docs inside `node_modules/next/dist/docs/` before writing Next.js code.
 
 Your training data is out of date for most of this stack (Next.js 16, React 19, Express 5, TypeScript 6, ESLint 10, Tailwind 4, Prisma). **Check installed versions and read the current documentation of each library before using it. Never guess an API from memory.** Never invent package versions: install with the package manager and use what it resolves.
@@ -16,7 +16,7 @@ Your training data is out of date for most of this stack (Next.js 16, React 19, 
 
 - Do not move, rename or delete existing top-level folders. The monorepo layout (`apps/web`, `apps/api`, `apps/worker`, `packages/shared`, `packages/config`, `infrastructure/docker`, `docs`) stays.
 - Work only on the feature branch you were given. Never commit to `main` or `develop`. Never merge.
-- Only edit the module named in your task. If you need a change elsewhere (shared types, schema, another person's module), write it as a proposal in `docs/decisions/` or `docs/agy/PROGRESS.md` under "Needs coordination" and continue with what you can do.
+- Only edit the module named in your task. If you need a change elsewhere (shared types, schema, another person's module), write it as a proposal in `docs/decisions/` or `docs/planning/PROGRESS.md` under "Needs coordination" and continue with what you can do.
 - Shared contracts live in `packages/shared` and `docs/api/openapi.yaml`. Change them only when the task says so.
 - Package manager is **pnpm**. Node version per `package.json`. TypeScript strict mode.
 - Commit messages: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:` + a short description. Small, focused commits.
@@ -35,7 +35,7 @@ Your training data is out of date for most of this stack (Next.js 16, React 19, 
 
 ## Working method (important: usage quotas and long runs)
 
-- Work in small, finished steps. After **each** step: run lint, typecheck and relevant tests, commit, then update `docs/agy/PROGRESS.md` (what was done, what is next, any blockers, commands to resume).
+- Work in small, finished steps. After **each** step: run lint, typecheck and relevant tests, commit, then update `docs/planning/PROGRESS.md` (what was done, what is next, any blockers, commands to resume).
 - If you are running out of context or quota, or you are blocked: stop starting new work, make sure everything is committed, update `PROGRESS.md` with exact next steps, and end your turn. Do not leave half-edited files uncommitted.
 - Do not stop to ask questions that have a sensible default; choose the default, record it in `PROGRESS.md` under "Assumptions", and continue. Ask only when a wrong guess would damage data, security or another person's work.
 - Prefer boring, well-documented libraries. Add a dependency only with a one-line justification in the commit message.

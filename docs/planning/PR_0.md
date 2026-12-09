@@ -9,7 +9,7 @@
 ## What Changed
 
 1. **Architecture v2 Baseline & Project Rules**
-   - `AGENTS.md`, `docs/PROJECT_STATE.md`, `docs/DESIGN.md`, `apps/api/prisma/schema.prisma`, `docs/agy/PROMPTS.md`, and `docs/agy/PROGRESS.md` committed as the proposed v2 baseline for team review.
+   - `AGENTS.md`, `docs/PROJECT_STATE.md`, `docs/DESIGN.md`, `apps/api/prisma/schema.prisma`, `docs/planning/PROMPTS.md`, and `docs/planning/PROGRESS.md` committed as the proposed v2 baseline for team review.
 2. **System Architecture & Diagrams (`docs/architecture/ARCHITECTURE.md`)**
    - Added Mermaid diagrams for System Context, Container Topology, Reserve Sequence (patient → API → DB transaction → outbox → worker → Telegram/Socket.IO), Reservation State Machine, and the full Entity-Relationship Diagram matching `apps/api/prisma/schema.prisma`.
    - Added a plain-language explanation of how the atomic conditional `UPDATE` + `Idempotency-Key` + DB `CHECK` constraints prevent double booking and resolve collect-vs-expiry races.
@@ -79,7 +79,7 @@ docker compose -f infrastructure/docker/docker-compose.yml down
 
 ## What Needs Coordination Before Phase 1+
 
-See `docs/agy/PROGRESS.md` ("Needs coordination") for the full list:
+See `docs/planning/PROGRESS.md` ("Needs coordination") for the full list:
 
 1. **Repo Owner (`Ahmedmkofficial`)**: Decide `esbuild: false` vs `true` in `pnpm-workspace.yaml` to unblock `pnpm install`, and approve upgrading `next` from `16.4.4`.
 2. **Backend (`Abiy`, `Ahmed`) & Infra (`Gabriella`)**: Confirm `/health` vs `/api/v1/health` envelope, multi-pharmacist onboarding to an existing pharmacy, anonymous "no match" search logging via `AuditLog`, and whether `PENDING_REVIEW` / prescription verification need standalone endpoints beyond `POST /pharmacy/reservations/:id/collect`.

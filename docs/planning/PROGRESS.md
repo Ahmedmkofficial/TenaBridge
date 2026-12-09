@@ -15,7 +15,7 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 5. Implement `@tenabridge/shared` (`packages/shared`) enums, Zod schemas, error codes, notification constants, locales, and envelope types; verify build/typecheck/lint/tests.
 6. Create `infrastructure/docker/docker-compose.yml`, root `.env.example`, `apps/api/.env.example`, and update `infrastructure/README.md` (and verify Postgres startup).
 7. Append "Architecture v2" section to `docs/onboarding/DEVELOPER_GUIDE.md`.
-8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/agy/PR_0.md`.
+8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/planning/PR_0.md`.
 
 ## Done
 
@@ -30,7 +30,7 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 - **Task 5 (`packages/shared`)**: Added `zod@4.6.7`, implemented Prisma-mirrored enums, Zod v4 request/response schemas matching `docs/api/openapi.yaml`, `ERROR_CODES` + `ERROR_MESSAGE_KEYS`, `NOTIFICATION_TYPES`, `OUTBOX_EVENT_TYPES`, `SUPPORTED_LOCALES`, API envelopes, and 7 contract tests (`node --test`). Verified `build`, `test` (7/7), `pnpm lint`, and `pnpm typecheck`.
 - **Task 6 (`infrastructure` & `.env.example`)**: Created `infrastructure/docker/docker-compose.yml` (`postgres:16-alpine`, named volume `tenabridge_pgdata`, `pg_isready` healthcheck), root `.env.example`, `apps/api/.env.example`, and documented commands in `infrastructure/README.md`. Verified `docker compose config` and container startup/healthcheck/teardown (`POSTGRES_PORT=55432` since host ports `5432`/`5433` were occupied).
 - **Task 7 (`docs/onboarding/DEVELOPER_GUIDE.md`)**: Appended Section 11 ("Architecture v2 (Proposed Baseline)") linking to all new architecture, OpenAPI, ADR, schema, shared contract, and infrastructure docs.
-- **Task 8 (Contradictions/gaps & PR description)**: Recorded doc/schema contradictions in "Needs coordination" and drafted `docs/agy/PR_0.md`.
+- **Task 8 (Contradictions/gaps & PR description)**: Recorded doc/schema contradictions in "Needs coordination" and drafted `docs/planning/PR_0.md`.
 
 ## In progress / next steps (exact commands to resume)
 
@@ -67,4 +67,4 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 - [x] pnpm typecheck passes
 - [x] tests for this phase pass (`pnpm --filter @tenabridge/shared test`: 7/7 pass; `@redocly/cli` OpenAPI lint: 0 errors, 0 warnings; Docker Compose PostgreSQL startup/healthcheck verified on `POSTGRES_PORT=55432`)
 - [x] acceptance criteria demonstrably met (all new docs render, `openapi.yaml` lints clean, `@tenabridge/shared` builds, Docker Compose starts Postgres, no existing folder moved, PR description written)
-- [x] PR description written (`docs/agy/PR_0.md`)
+- [x] PR description written (`docs/planning/PR_0.md`)

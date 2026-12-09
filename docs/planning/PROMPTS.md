@@ -1,6 +1,6 @@
-# Antigravity (AGY) prompts for TenaBridge
+# Phase prompts for TenaBridge
 
-How to use: open the repo folder in Antigravity, create the branch named in the phase, then paste the **Kickoff prompt** below with the phase number filled in. The agent reads the detailed phase from this file, so you paste something short and the detail never gets lost.
+How to use: open the repo folder in your editor, create the branch named in the phase, then paste the **Kickoff prompt** below with the phase number filled in. The agent reads the detailed phase from this file, so you paste something short and the detail never gets lost.
 
 Run ONE phase per session. Phases 1–4 and 6–8 belong to specific teammates (see `PROJECT_STATE.md` section 10): run them only for your own module, or after agreeing with the owner.
 
@@ -11,29 +11,29 @@ Run ONE phase per session. Phases 1–4 and 6–8 belong to specific teammates (
 ```
 You are a senior full-stack engineer working on the TenaBridge repository.
 
-Task: execute PHASE <N> from docs/agy/PROMPTS.md, completely and carefully.
+Task: execute PHASE <N> from docs/planning/PROMPTS.md, completely and carefully.
 Branch: <BRANCH> (create it from the latest develop if it does not exist; never commit to develop or main).
 
 Before writing any code:
-1. Read AGENTS.md, docs/PROJECT_STATE.md, docs/DESIGN.md, apps/api/prisma/schema.prisma and docs/agy/PROGRESS.md (create PROGRESS.md if missing).
-2. Read the full text of PHASE <N> in docs/agy/PROMPTS.md.
-3. Write a short plan (numbered tasks) at the top of the PHASE <N> section of docs/agy/PROGRESS.md, then start.
+1. Read AGENTS.md, docs/PROJECT_STATE.md, docs/DESIGN.md, apps/api/prisma/schema.prisma and docs/planning/PROGRESS.md (create PROGRESS.md if missing).
+2. Read the full text of PHASE <N> in docs/planning/PROMPTS.md.
+3. Write a short plan (numbered tasks) at the top of the PHASE <N> section of docs/planning/PROGRESS.md, then start.
 
-While working: follow AGENTS.md strictly. Verify every library's current docs and installed version instead of relying on memory. After every task: run pnpm lint, pnpm typecheck and the relevant tests, make a small commit, and update docs/agy/PROGRESS.md. If you run low on quota/context or get blocked, commit, record exact next steps in PROGRESS.md, and stop cleanly.
+While working: follow AGENTS.md strictly. Verify every library's current docs and installed version instead of relying on memory. After every task: run pnpm lint, pnpm typecheck and the relevant tests, make a small commit, and update docs/planning/PROGRESS.md. If you run low on quota/context or get blocked, commit, record exact next steps in PROGRESS.md, and stop cleanly.
 
-Finish by: running the full checks, filling the "Definition of done" checklist for the phase in PROGRESS.md with honest results, and writing a Pull Request description in docs/agy/PR_<N>.md (what changed, why, how to test, what needs coordination). Do not open or merge the PR yourself.
+Finish by: running the full checks, filling the "Definition of done" checklist for the phase in PROGRESS.md with honest results, and writing a Pull Request description in docs/planning/PR_<N>.md (what changed, why, how to test, what needs coordination). Do not open or merge the PR yourself.
 ```
 
 ## Resume prompt (use after a quota reset or a crash)
 
 ```
-Continue the TenaBridge work. Read AGENTS.md, docs/PROJECT_STATE.md and docs/agy/PROGRESS.md. Run `git status` and `git log --oneline -15`, check that the working tree is clean (commit or fix anything left half-done), run pnpm lint, pnpm typecheck and the tests, then continue with the next unfinished task of the current phase exactly as PROGRESS.md describes. Keep updating PROGRESS.md after each task.
+Continue the TenaBridge work. Read AGENTS.md, docs/PROJECT_STATE.md and docs/planning/PROGRESS.md. Run `git status` and `git log --oneline -15`, check that the working tree is clean (commit or fix anything left half-done), run pnpm lint, pnpm typecheck and the tests, then continue with the next unfinished task of the current phase exactly as PROGRESS.md describes. Keep updating PROGRESS.md after each task.
 ```
 
 ## Review prompt (use after each phase, ideally in a fresh session)
 
 ```
-Act as a strict code reviewer for the changes on this branch compared with develop. Check them against AGENTS.md, docs/PROJECT_STATE.md and docs/DESIGN.md. Look for: security holes (authorisation, injection, file upload, secrets), race conditions in reservation/stock code, hard-coded user-facing strings, missing tests, accessibility problems, and anything that touches another teammate's module. Do not fix anything yet. Produce docs/agy/REVIEW_<N>.md with findings grouped by severity and the exact file and line of each.
+Act as a strict code reviewer for the changes on this branch compared with develop. Check them against AGENTS.md, docs/PROJECT_STATE.md and docs/DESIGN.md. Look for: security holes (authorisation, injection, file upload, secrets), race conditions in reservation/stock code, hard-coded user-facing strings, missing tests, accessibility problems, and anything that touches another teammate's module. Do not fix anything yet. Produce docs/planning/REVIEW_<N>.md with findings grouped by severity and the exact file and line of each.
 ```
 
 ---

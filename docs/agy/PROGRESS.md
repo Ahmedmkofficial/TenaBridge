@@ -24,9 +24,10 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 - **Task 2 (`docs/architecture/ARCHITECTURE.md`)**: Created system context, container, reserve sequence, reservation state machine, and full Prisma ER Mermaid diagrams, plus plain-language double-booking prevention explanation. Verified Prettier, `pnpm lint`, `pnpm typecheck`.
 - **Task 3 (`docs/api/openapi.yaml`)**: Created OpenAPI 3.1 specification covering all v1 endpoints from `PROJECT_STATE.md` section 7 (auth, search/offers, reservations, prescriptions, medications/doses, caregivers, pharmacy, Telegram, notifications, admin, reports), standard envelopes, JWT + httpOnly refresh cookie schemes, pagination, `Idempotency-Key`, rate-limit responses, and RBAC metadata. Validated with `@redocly/cli` (`2.87.0`): 0 errors, 0 warnings.
 - **Task 4 (`docs/decisions/0001..0006`)**: Created ADRs 0001 (inventory reservation vs bidding), 0002 (Postgres outbox & LISTEN/NOTIFY vs Redis), 0003 (i18n strategy), 0004 (single responsive PWA), 0005 (prescription vault & pickup verification), and 0006 (JWT + rotating refresh tokens).
+- **Task 5 (`packages/shared`)**: Added `zod@4.6.7`, implemented Prisma-mirrored enums, Zod v4 request/response schemas matching `docs/api/openapi.yaml`, `ERROR_CODES` + `ERROR_MESSAGE_KEYS`, `NOTIFICATION_TYPES`, `OUTBOX_EVENT_TYPES`, `SUPPORTED_LOCALES`, API envelopes, and 7 contract tests (`node --test`). Verified `build`, `test` (7/7), `pnpm lint`, and `pnpm typecheck`.
 
 ## In progress / next steps (exact commands to resume)
-- Task 5: Implement `@tenabridge/shared` enums, Zod schemas, error codes, notification types, locales, and envelope types.
+- Task 6: Verify `infrastructure/docker/docker-compose.yml` starts PostgreSQL cleanly and commit infrastructure & env examples.
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
 - `pnpm-workspace.yaml` currently has uncommitted `esbuild: set this to true or false` causing `pnpm install` to exit with `ERR_PNPM_IGNORED_BUILDS` (needs repo-owner decision on `true` vs `false`, per `docs/onboarding/DEVELOPER_GUIDE.md` section 4).

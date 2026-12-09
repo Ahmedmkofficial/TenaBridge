@@ -15,11 +15,15 @@
   "scripts": {
     "build": "tsc",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
   },
   "devDependencies": {
     "@tenabridge/config": "workspace:*",
     "@types/node": "^24.0.0",
     "typescript": "^6.0.3"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

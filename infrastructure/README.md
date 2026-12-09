@@ -27,3 +27,35 @@ Gabriella owns and coordinates the infrastructure, PostgreSQL 16 database setup,
 - Do not introduce independent database clients, raw SQL connections, or conflicting schema migrations.
 - Coordinate with Gabriella on required entities, column constraints, indexes, and relations before modifying database schemas.
 - Local service configurations should be driven through `docker-compose.yml` maintained under this directory.
+
+## Local PostgreSQL Commands
+
+Copy the placeholder environment files first (adjust values only in untracked `.env` files):
+
+```bash
+cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env.local
+```
+
+Manage the PostgreSQL 16 container from the repository root:
+
+```bash
+# Start PostgreSQL in the background and wait until healthy
+docker compose -f infrastructure/docker/docker-compose.yml up -d --wait
+
+# Check container status and healthcheck
+docker compose -f infrastructure/docker/docker-compose.yml ps
+
+# View database logs
+docker compose -f infrastructure/docker/docker-compose.yml logs -f postgres
+
+# Open a psql shell inside the container
+docker compose -f infrastructure/docker/docker-compose.yml exec postgres psql -U tenabridge -d tenabridge
+
+# Stop the container (keeps the named volume tenabridge_pgdata)
+docker compose -f infrastructure/docker/docker-compose.yml down
+
+# Stop and delete all local database data (destructive)
+docker compose -f infrastructure/docker/docker-compose.yml down -v
+```

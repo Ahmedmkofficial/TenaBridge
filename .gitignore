@@ -155,6 +155,12 @@ vite.config.ts.timestamp-*
 # Vercel
 .vercel
 
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
 # Operating System Files
 .DS_Store
 Thumbs.db

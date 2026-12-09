@@ -1,63 +1,51 @@
 # TenaBridge — Project State (single source of truth)
 
-Version 2.0-draft · 8 Dec 2026 · Status: **PROPOSED — needs team approval through a Pull Request**
+Version 2.1 · 9 Dec 2026 · Status: **Sprint 1 Implemented & Verified (`feat/sprint1`)**
 
-Paste this file at the start of any new AI chat. Update the Progress Log (section 12) after every work session.
+Paste this file at the start of any new AI chat. Update `docs/planning/PROGRESS.md` after every work session.
 
 ---
 
 ## 1. What we are building
 
-TenaBridge helps people in Addis Ababa who take long-term medication to (a) find which nearby pharmacy actually has their medicine in stock and at what price, (b) reserve it before travelling, and (c) track doses and refills. Caregivers can follow adherence (with patient consent). Programme managers see aggregated reports.
+TenaBridge helps people in Addis Ababa who take long-term medication to (a) find which nearby pharmacy actually has their medicine in stock and at what price, (b) reserve it before travelling (Sprint 2), and (c) track doses and refills (Sprint 2). Caregivers can follow adherence with patient consent, and programme managers see aggregated reports (Sprint 2+).
 
-Root problem (from the 5-Whys): there is no shared, real-time view of pharmacy stock, so patients search by phone and walking. This is an information-visibility failure that software can fix. It is not a budget problem.
+Root problem (from the 5-Whys): there is no shared, real-time view of pharmacy stock, so patients search by phone and walking. This is an information-visibility failure that software can fix.
 
-Out of scope: online payment, delivery, diagnosis/prescribing/telemedicine, native apps, national health system integration, full pharmacy ERP/POS.
+Out of scope overall: online payment, delivery, diagnosis/prescribing/telemedicine, native apps, national health system integration, full pharmacy ERP/POS.
+
+**Sprint 1 scope (implemented):** Patient authentication & registration, medicine search across verified pharmacies, offer comparison (price, available stock, sub-city filter, optional Haversine distance), and pharmacist inventory management (list, filter, price & stock updates with validation and audit ledger).
 
 ## 2. Decisions (approved unless marked otherwise)
 
 | ID | Decision | Why |
 |----|----------|-----|
-| D-01 | **Inventory search + reservation** replaces reverse-bidding. Pharmacies keep simple stock counts and prices; patients search and reserve. | Directly fixes the visibility gap; instant results; no waiting for pharmacists to bid; buildable in one semester. |
-| D-02 | **Instant reserve + Prescription Vault.** Patient uploads prescriptions once in their profile and selects one when reserving a medicine flagged `requiresPrescription`. Pharmacist verifies the prescription at pickup. Status `PENDING_REVIEW` exists in the schema so "pharmacist approves before holding stock" can be switched on later via setting `reservation.requireApproval`. | Fast for patients, safe enough, upgradeable. |
-| D-03 | Hold time default **24 h** (`reservation.holdHours`); max **2 active reservations per patient** (`reservation.maxActivePerPatient`); no-shows are counted per patient. | Stops stock hoarding without needing approval. Values are settings, not constants. |
-| D-04 | **PostgreSQL only.** Transactional outbox table; the worker polls it with `FOR UPDATE SKIP LOCKED`; the API forwards real-time events to browsers via Postgres `LISTEN/NOTIFY` and Socket.IO. **No Redis** unless an ADR approves it. | Matches repo rule; fewer moving parts. |
-| D-05 | Auth: short-lived JWT access token (15 min) + rotating refresh token in an httpOnly cookie, stored hashed in `RefreshToken`. Passwords hashed with Argon2id. | Resolves the "sessions vs JWT" conflict between documents. |
-| D-06 | **i18n from day one.** Default `am` (Amharic), also `en`. Adding a language = adding one JSON file. Locale stored on the user. No hard-coded user-facing text anywhere. | Ethiopian users; future Oromo/Tigrinya etc. |
-| D-07 | **One responsive PWA**, not two apps. Patient UI is mobile-first; pharmacist/admin UI is desktop-first but works on phones. | Android + iOS + PC from one codebase. |
-| D-08 | **Fair ranking.** Search results sort only by distance, price, or availability. No paid placement, no pharmacy-size bias. | Fairness; avoids "pay to win". |
-| D-09 | **Privacy.** Telegram/push text never contains medicine names or diagnoses. A pharmacy sees the patient's first name and masked phone only once a reservation exists for that pharmacy. Prescription images are visible only to the pharmacy holding that reservation. | Health data protection (ACM 1.6). |
-| D-10 | Money = ETB `Decimal(10,2)`. Time stored in UTC. IDs = UUID. API prefix `/api/v1`. | Consistency. |
+| D-01 | **Inventory search + reservation** replaces reverse-bidding. Pharmacies keep simple stock counts and prices; patients search (Sprint 1) and reserve (Sprint 2). | Directly fixes the visibility gap; instant results; buildable iteratively. |
+| D-02 | **Instant reserve + Prescription Vault (Sprint 2).** Schema and OpenAPI contract are in place; endpoints and UI are deferred from Sprint 1. | Keeps Sprint 1 focused on verified search and stock management. |
+| D-03 | Hold time default **24 h** (`reservation.holdHours`); max **2 active reservations per patient** (`reservation.maxActivePerPatient`). | Stops stock hoarding without needing approval. Stored in `system_settings`. |
+| D-04 | **PostgreSQL only.** Transactional outbox table (`outbox_events`) and worker (`apps/worker`) remain scaffolded for Sprint 2 notifications/expiry. **No Redis** unless an ADR approves it. | Matches repo rule; fewer moving parts. |
+| D-05 | Auth: short-lived JWT access token (15 min) kept **in memory** on the web client + rotating refresh token in an `httpOnly`, `SameSite=Lax` cookie, stored SHA-256 hashed in `RefreshToken`. Passwords hashed with Argon2id. | Immediate revocation on logout/reuse; avoids `localStorage` token exposure. |
+| D-06 | **i18n from day one.** Web PWA defaults to `en` (English) on first visit and supports `am` (Amharic) via cookie-backed `LanguageSwitcher` (synced to `PATCH /api/v1/auth/me` when signed in). Database/shared schema fallback `User.preferredLocale` remains `"am"` for backward compatibility. | Meets Sprint 1 English-first UX while preserving full Amharic support and existing shared contracts. |
+| D-07 | **One responsive PWA**, not two apps. Patient UI is mobile-first (360px+); pharmacist UI is desktop-first (1280px) while remaining usable on mobile (360px). Light, Dark, and System themes supported. | Android + iOS + PC from one codebase. |
+| D-08 | **Fair ranking.** Search results sort only by `distance`, `price`, or `availability`. No paid placement, no pharmacy-size bias. | Fairness; avoids "pay to win". |
+| D-09 | **Privacy.** Telegram/push text never contains medicine names or diagnoses. No PII or tokens in logs. | Health data protection. |
+| D-10 | Money = ETB `Decimal(10,2)`. Time stored in UTC. IDs = UUID. API prefix `/api/v1` (with `/health` and `/api/v1/health`). | Consistency. |
 
-## 3. Open decisions (do not assume; ask the team or client)
+## 3. Open decisions (Sprint 2+ / product)
 
-- O-01 Final hold duration (24 h here vs 5 days in an earlier draft).
-- O-02 Which medicines require a prescription (seed data uses a placeholder list).
-- O-03 Can one prescription cover several reservations? (Schema allows it; a pharmacist-side check is needed.)
-- O-04 How real pharmacies are verified and onboarded (licence check by admin is the assumption).
-- O-05 Telegram bot name and ownership; hosting provider; file storage provider (local disk adapter for now).
+- O-01 Final hold duration (24 h vs 5 days in an earlier draft).
+- O-02 Which medicines require a prescription (seed data uses a placeholder list requiring clinical review).
+- O-03 Can one prescription cover several reservations?
+- O-04 How real pharmacies are verified and onboarded (admin approval workflow in Sprint 2+).
+- O-05 Telegram bot name and ownership; hosting provider; file storage provider.
 
-## 4. The reservation algorithm (every member must be able to explain this)
-
-Goal: never promise the same stock twice, even if 50 people tap Reserve at once.
+## 4. The reservation algorithm (Sprint 2 contract — DB constraints active)
 
 `PharmacyInventory` has `quantityTotal` (physically in stock) and `quantityReserved` (held for patients). Available = total − reserved.
 
-Reserve (one database transaction):
-1. If the `Idempotency-Key` already exists for this patient, return the earlier reservation (safe retries).
-2. Check rules: patient active, under the max-active limit, medicine allowed, prescription present and valid if required.
-3. Atomic conditional update (this is the key line):
-   `UPDATE pharmacy_inventory SET quantityReserved = quantityReserved + :q WHERE id = :id AND quantityTotal - quantityReserved >= :q`
-   If 0 rows are updated → not enough stock → reject. The database serialises competing updates, so no double allocation is possible.
-4. Insert `Reservation` (status `ACTIVE`, `expiresAt = now + holdHours`, price snapshot, short pickup code).
-5. Insert `StockMovement` (RESERVE) and an `OutboxEvent` (reservation.created). Commit.
+Database CHECK constraints (enforced now via `20261209114310_database_constraints`): `0 <= quantityReserved <= quantityTotal`, `price >= 0`, `quantity > 0`. Sprint 1 inventory mutations (`PUT /pharmacy/inventory/:medicineId`, `POST /restock`, `POST /adjust`) execute in a Prisma transaction, prevent `quantityTotal < quantityReserved`, and append `StockMovement` rows.
 
-Collect: pharmacist enters the pickup code → status `COLLECTED`, `quantityTotal -= q`, `quantityReserved -= q`, movement COLLECT.
-Cancel/expire: status `CANCELLED`/`EXPIRED`, `quantityReserved -= q`, movement RELEASE. The expiry job selects due rows with `FOR UPDATE SKIP LOCKED` and processes them in batches; a missed run just catches up on the next one. Collect vs expire racing on the same row is resolved by locking the reservation row first and checking its status again.
-
-Database CHECK constraints (added by raw SQL migration): `0 <= quantityReserved <= quantityTotal`, `price >= 0`, `quantity > 0`.
-
-## 5. Reservation states
+## 5. Reservation states (Sprint 2)
 
 `ACTIVE → COLLECTED | CANCELLED | EXPIRED`
 `PENDING_REVIEW → ACTIVE | REJECTED` (only when approval mode is on)
@@ -65,53 +53,45 @@ Terminal states never change again.
 
 ## 6. Roles and permissions
 
-| Action | Patient | Pharmacist | Caregiver | Admin | Prog. manager |
-|--------|:------:|:----------:|:---------:|:-----:|:-------------:|
-| Search medicines, view offers | ✔ | ✔ | – | ✔ | – |
-| Reserve / cancel own reservation | ✔ | – | – | – | – |
-| Manage own medications and doses | ✔ | – | – | – | – |
-| Manage prescription vault | ✔ (own) | view for own reservations | – | – | – |
-| Edit own pharmacy inventory | – | ✔ | – | override | – |
-| Mark pickup / verify prescription | – | ✔ (own pharmacy) | – | – | – |
-| View a patient's adherence | own | – | only if approved | audit only | aggregated only |
-| Approve pharmacists, manage users | – | – | – | ✔ | – |
-| Reports and exports | own | own pharmacy | – | ✔ | ✔ (aggregated) |
+| Action | Patient | Pharmacist | Caregiver | Admin | Prog. manager | Sprint Status |
+|--------|:------:|:----------:|:---------:|:-----:|:-------------:|:-------------:|
+| Search medicines, view offers | ✔ (also public preview) | ✔ | – | ✔ | – | **Sprint 1 Done** |
+| Edit own pharmacy inventory | – | ✔ (approved only) | – | override | – | **Sprint 1 Done** |
+| Reserve / cancel own reservation | ✔ | – | – | – | – | Sprint 2 |
+| Manage own medications and doses | ✔ | – | – | – | – | Sprint 2 |
+| Manage prescription vault | ✔ (own) | view for own reservations | – | – | – | Sprint 2 |
+| Mark pickup / verify prescription | – | ✔ (own pharmacy) | – | – | – | Sprint 2 |
+| View a patient's adherence | own | – | only if approved | audit only | aggregated only | Sprint 2+ |
+| Approve pharmacists, manage users | – | – | – | ✔ | – | Sprint 2+ |
+| Reports and exports | own | own pharmacy | – | ✔ | ✔ (aggregated) | Sprint 2+ |
 
-Every endpoint checks role **and** ownership on the server. The UI hiding a button is never the security.
+Every protected endpoint checks role, approval status, **and** ownership on the server.
 
-## 7. API surface (v1) — full contract is written in Phase 0 as `docs/api/openapi.yaml`
+### Search authentication policy decision (Sprint 1)
 
-Auth: register, login, refresh, logout, me, update locale/profile, change password.
-Medicines & offers: `GET /medicines/search`, `GET /offers/:inventoryId`.
-Reservations: `POST /reservations` (header `Idempotency-Key`), `GET /reservations`, `GET /reservations/:id`, `POST /reservations/:id/cancel`.
-Prescriptions: `POST/GET/DELETE /prescriptions`, `GET /prescriptions/:id/file`.
-Medications & doses: CRUD `/medications`, `POST /doses/sync` (batch, idempotent by client UUID), `GET /doses`.
-Caregivers: `POST /caregiver-links`, `POST /caregiver-links/:id/approve|revoke`, `GET /caregiver/patients/:id/adherence`.
-Pharmacy: `GET/PUT /pharmacy/inventory`, `GET /pharmacy/reservations`, `POST /pharmacy/reservations/:id/collect`.
-Telegram: `POST /telegram/link-token`.
-Notifications: `GET /notifications`, `POST /notifications/:id/read`.
-Admin & reports: `/admin/users`, `/admin/pharmacists/pending`, `/admin/audit`, `/reports/adherence`, `/reports/reservations` (JSON, CSV, PDF).
+`docs/api/openapi.yaml` defines `GET /api/v1/medicines/search` and `GET /api/v1/offers/{inventoryId}` with `security: [ {}, { BearerAuth: [] } ]` (`x-roles: [PUBLIC, PATIENT, PHARMACIST, ADMIN]`), and existing backend integration tests (`apps/api/prisma/test/inventory.test.ts`) verify unauthenticated search queries. To preserve existing contracts and test coverage, the Express API retains public-capable search over **verified pharmacies only**, while the web frontend enforces authenticated route access under `/patient/*` and `/pharmacist/*` and transmits the user's in-memory `Bearer` token on all requests.
 
-Response envelope: `{ "data": ... }` or `{ "error": { "code": "STOCK_UNAVAILABLE", "messageKey": "errors.stockUnavailable", "details": {...}, "requestId": "..." } }`. Errors carry a **message key**, never English text, so the UI can translate.
+## 7. API surface (v1)
 
-## 8. Notifications and privacy
+**Implemented in Sprint 1 (`apps/api`):**
+- Health: `GET /health`, `GET /api/v1/health`
+- Auth: `POST /api/v1/auth/register` (patient), `POST /api/v1/auth/login`, `POST /api/v1/auth/refresh`, `POST /api/v1/auth/logout`, `GET/PATCH /api/v1/auth/me`, `POST /api/v1/auth/change-password`
+- Medicines & offers: `GET /api/v1/medicines/search`, `GET /api/v1/offers/:inventoryId`
+- Pharmacy inventory: `GET /api/v1/pharmacy/inventory`, `PUT /api/v1/pharmacy/inventory`, `PUT /api/v1/pharmacy/inventory/:medicineId`, `POST /api/v1/pharmacy/inventory/:medicineId/restock`, `POST /api/v1/pharmacy/inventory/:medicineId/adjust`
 
-Notifications store a `type` and `params`, not final text. Text is rendered at send time in the user's language. Telegram templates are generic ("You have a dose due. Open TenaBridge to see it."). Telegram linking uses a one-time token deep link, never a typed phone number.
+**Deferred to Sprint 2+ (contracted in `docs/api/openapi.yaml`):**
+- Reservations (`/reservations`), Prescriptions (`/prescriptions`), Medications & Doses (`/medications`, `/doses/sync`), Caregivers (`/caregiver-links`), Pharmacy pickup queue (`/pharmacy/reservations`), Telegram (`/telegram/link-token`), Notifications (`/notifications`), Admin & Reports (`/admin/*`, `/reports/*`).
 
-## 9. Offline and devices
+Response envelope: `{ "data": ... }` (plus optional `"meta"`) or `{ "error": { "code", "messageKey", "details", "requestId" } }`. Errors carry a translation `messageKey`.
 
-Offline works for: viewing medications, logging doses (queued in IndexedDB with client-generated UUIDs), viewing already loaded reservations. Offline does **not** work for: search and reserving. The UI must say so clearly. iOS PWAs work best after "Add to Home Screen"; test on a real iPhone. Telegram reminders cover devices without push.
+## 8. Notifications, Offline, and Devices
 
-## 10. Workstreams and owners (from the kickoff message)
+- Sprint 1 includes `OfflineBanner` connectivity awareness so users clearly know search and inventory updates require a network connection.
+- Offline IndexedDB dose logging, service worker caching, and Telegram/Socket.IO notifications are Sprint 2 deliverables (`apps/worker` currently provides a worker skeleton).
 
-Abiy: auth and users (`apps/api`) · Ahmed: refill/reservation engine, now **inventory/reservation engine** (`apps/api`) · Gabriella: database and infrastructure (`apps/api/prisma`, `infrastructure/docker`) · Hilina: Telegram bot, notifications, worker (`apps/worker`) · Ethan: patient PWA · Hale: pharmacist and caregiver portal · Abnet: admin dashboard and reporting. Ethan, Hale and Abnet all work in `apps/web`: route groups `(patient)`, `(pharmacist)`, `(admin)` keep them apart.
-
-## 11. Existing documents that must be updated
-
-SRS: FR-09 to FR-16, user stories US-03 to US-08, sequence 4.6.1/4.6.2, state model 4.7, ER model 4.8, traceability matrix, Annex A (replace "no inventory management" with "pharmacies maintain simple stock counts and prices"). Agile spec: Sprint 1 goal and journey map. Ethan's sequence diagram already matches D-01.
-
-## 12. Progress log
+## 9. Progress log
 
 | Date | Who | What changed |
 |------|-----|--------------|
-| 2026-12-08 | (you) | Created v2 draft: decisions D-01..D-10, schema proposal, design brief, agent prompts. |
+| 2026-12-08 | Team | Created Architecture v2 draft: decisions D-01..D-10, schema proposal, design brief, OpenAPI v1 contract. |
+| 2026-12-09 | Team | Completed Sprint 1 end-to-end: DB migrations/seed, Auth API, Search & Inventory API, Web design system (light/dark), Patient search & comparison, Pharmacist inventory management, backend/frontend/Playwright E2E tests, and updated documentation. |

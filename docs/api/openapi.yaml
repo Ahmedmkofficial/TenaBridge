@@ -1200,6 +1200,121 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
+  /pharmacy/inventory/{medicineId}:
+    put:
+      tags: [Pharmacy]
+      operationId: upsertPharmacyInventoryByMedicine
+      summary: Update stock, price, and listing status for a medicine in own pharmacy
+      description: "Updates or creates an inventory row for the specified medicine in the approved pharmacist's own pharmacy, writes a `StockMovement`, and rejects `quantityTotal < quantityReserved`. Roles: PHARMACIST (approved)."
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpsertInventoryByMedicineRequest'
+      responses:
+        '200':
+          description: Inventory item updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/PharmacyInventoryItem'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
+  /pharmacy/inventory/{medicineId}/restock:
+    post:
+      tags: [Pharmacy]
+      operationId: restockPharmacyInventory
+      summary: Add stock to an existing inventory item with a required reason
+      description: "Increments `quantityTotal` for the approved pharmacist's existing medicine row and records a `StockMovement(RESTOCK)`. Roles: PHARMACIST (approved)."
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RestockInventoryRequest'
+      responses:
+        '200':
+          description: Inventory restocked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StockMutationResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /pharmacy/inventory/{medicineId}/adjust:
+    post:
+      tags: [Pharmacy]
+      operationId: adjustPharmacyInventory
+      summary: Adjust total stock count with a required reason
+      description: "Sets `quantityTotal` for the approved pharmacist's existing medicine row, rejects reducing below `quantityReserved`, and records a `StockMovement(ADJUSTMENT)`. Roles: PHARMACIST (approved)."
+      x-roles: [PHARMACIST]
+      security:
+        - BearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/MedicineIdParam'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdjustInventoryRequest'
+      responses:
+        '200':
+          description: Inventory adjusted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/StockMutationResult'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/ConflictError'
+
   /pharmacy/reservations:
     get:
       tags: [Pharmacy]
@@ -1724,6 +1839,13 @@ components:
         format: uuid
     InventoryIdParam:
       name: inventoryId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    MedicineIdParam:
+      name: medicineId
       in: path
       required: true
       schema:
@@ -2489,6 +2611,66 @@ components:
         note:
           type: string
           maxLength: 300
+
+    UpsertInventoryByMedicineRequest:
+      type: object
+      required: [quantityTotal, price, isListed]
+      properties:
+        quantityTotal:
+          type: integer
+          minimum: 0
+        price:
+          type: string
+        isListed:
+          type: boolean
+        movementType:
+          type: string
+          enum: [RESTOCK, ADJUSTMENT]
+        note:
+          type: string
+          maxLength: 300
+
+    RestockInventoryRequest:
+      type: object
+      required: [quantity, reason]
+      properties:
+        quantity:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+
+    AdjustInventoryRequest:
+      type: object
+      required: [quantityTotal, reason]
+      properties:
+        quantityTotal:
+          type: integer
+          minimum: 0
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 300
+
+    StockMutationResult:
+      type: object
+      required: [id, quantityTotal, quantityReserved, price, isListed]
+      properties:
+        id:
+          type: string
+          format: uuid
+        quantityTotal:
+          type: integer
+          minimum: 0
+        quantityReserved:
+          type: integer
+          minimum: 0
+        price:
+          type: string
+        isListed:
+          type: boolean
 
     PharmacyReservationItem:
       type: object

@@ -10,7 +10,7 @@ import {
 } from '@tenabridge/shared';
 import { asyncHandler, validateBody } from '../../lib/http.js';
 import { authenticate, requireApprovedAccount, requireRole } from '../../middleware/auth.js';
-import { loginRateLimit } from '../../middleware/rate-limit.js';
+import { loginRateLimit, registerRateLimit } from '../../middleware/rate-limit.js';
 import {
   changePassword,
   getMe,
@@ -25,7 +25,7 @@ export const authRouter: ExpressRouter = Router();
 
 authRouter.post(
   '/register',
-  loginRateLimit,
+  registerRateLimit,
   validateBody(RegisterPatientRequestSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const data = await registerPatient(req.body, req, res);

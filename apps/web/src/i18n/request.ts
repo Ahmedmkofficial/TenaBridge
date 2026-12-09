@@ -4,11 +4,11 @@ import { getRequestConfig } from 'next-intl/server';
 export default getRequestConfig(async () => {
   const cookieStore = await cookies();
   const cookieLocale = cookieStore.get('locale')?.value;
-  const locale = cookieLocale === 'en' ? 'en' : 'am';
+  const locale = cookieLocale === 'am' ? 'am' : 'en';
   const messages =
-    locale === 'en'
-      ? (await import('../../messages/en.json')).default
-      : (await import('../../messages/am.json')).default;
+    locale === 'am'
+      ? (await import('../../messages/am.json')).default
+      : (await import('../../messages/en.json')).default;
 
   return { locale, messages };
 });

@@ -9,14 +9,31 @@ import { authRouter } from './modules/auth/auth.routes.js';
 import { inventoryRouter } from './modules/inventory/inventory.routes.js';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
-import { getEnv } from './config/env.js';
+import { getEnv, parseAllowedOrigins, parseNormalizedHttpOrigin } from './config/env.js';
 
 export function createApp(): Express {
   const app: Express = express();
   const env = getEnv();
+  const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGIN);
 
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGIN, credentials: true }));
+  app.use(
+    cors({
+      origin(requestOrigin, callback) {
+        if (requestOrigin === undefined) {
+          callback(null, true);
+          return;
+        }
+        const normalized = parseNormalizedHttpOrigin(requestOrigin);
+        if (normalized && normalized === requestOrigin && allowedOrigins.has(normalized)) {
+          callback(null, true);
+          return;
+        }
+        callback(null, false);
+      },
+      credentials: true,
+    }),
+  );
   app.use(express.json());
   app.use(express.urlencoded({ extended: false }));
   app.use(cookieParser());

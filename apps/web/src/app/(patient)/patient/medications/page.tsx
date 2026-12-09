@@ -1,9 +1,5 @@
-import { Pill } from 'lucide-react';
+import { redirect } from 'next/navigation';
 
-export default function MedicationsPage() {
-  return (
-    <main className="mx-auto max-w-lg px-4 py-8">
-      <Pill aria-hidden="true" />
-    </main>
-  );
+export default function MedicationsRedirectPage() {
+  redirect('/patient');
 }

@@ -132,10 +132,11 @@ model User {
   updatedAt       DateTime      @updatedAt
   deletedAt       DateTime?
 
-  patientProfile    PatientProfile?
-  pharmacistProfile PharmacistProfile?
-  refreshTokens     RefreshToken[]
-  caregiverLinks    CaregiverLink[]
+  patientProfile           PatientProfile?
+  pharmacistProfile        PharmacistProfile?
+  refreshTokens            RefreshToken[]
+  refreshIdempotencyRecords RefreshTokenIdempotency[]
+  caregiverLinks           CaregiverLink[]
   telegramLink      TelegramLink?
   telegramTokens    TelegramLinkToken[]
   notifications     Notification[]
@@ -146,18 +147,44 @@ model User {
 
 // Rotating refresh tokens (D-05). Only the hash is stored.
 model RefreshToken {
-  id        String    @id @default(uuid()) @db.Uuid
-  userId    String    @db.Uuid
-  tokenHash String    @unique
-  userAgent String?
-  expiresAt DateTime
-  revokedAt DateTime?
-  createdAt DateTime  @default(now())
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  familyId     String    @db.Uuid
+  replacedById String?   @db.Uuid
+  tokenHash    String    @unique
+  userAgent    String?
+  expiresAt    DateTime
+  revokedAt    DateTime? @db.Timestamp(6)
+  createdAt    DateTime  @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([familyId, revokedAt])
+  @@index([userId, familyId])
   @@map("refresh_tokens")
+}
+
+// Persistent distributed idempotency for concurrent/retried refresh rotations.
+// Replacement tokens are stored exclusively as AEAD ciphertexts; never in plaintext.
+model RefreshTokenIdempotency {
+  id                        String   @id @default(uuid()) @db.Uuid
+  requestId                 String   @unique
+  userId                    String   @db.Uuid
+  familyId                  String   @db.Uuid
+  consumedTokenHash         String
+  replacementTokenId        String   @db.Uuid
+  encryptedReplacementToken String
+  replacementExpiresAt      DateTime
+  expiresAt                 DateTime @db.Timestamp(6)
+  createdAt                 DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([consumedTokenHash])
+  @@index([expiresAt])
+  @@index([userId])
+  @@map("refresh_token_idempotency")
 }
 
 model PatientProfile {

@@ -16,6 +16,14 @@ import {
 
 export const inventoryRouter: ExpressRouter = Router();
 
+function parseUuidParam(raw: unknown): string {
+  const parsed = z.uuid().safeParse(raw);
+  if (!parsed.success) {
+    throw new ApiError(400, 'VALIDATION_ERROR', 'errors.validation');
+  }
+  return parsed.data;
+}
+
 inventoryRouter.get(
   '/medicines/search',
   asyncHandler(async (req: Request, res: Response) => {
@@ -44,11 +52,8 @@ inventoryRouter.get(
 inventoryRouter.get(
   '/offers/:inventoryId',
   asyncHandler(async (req: Request, res: Response) => {
-    const id = z.uuid().safeParse(req.params.inventoryId);
-    if (!id.success) {
-      throw new ApiError(400, 'VALIDATION_ERROR', 'errors.validation');
-    }
-    res.status(200).json({ data: await getOffer(id.data) });
+    const id = parseUuidParam(req.params.inventoryId);
+    res.status(200).json({ data: await getOffer(id) });
   }),
 );
 
@@ -96,7 +101,7 @@ inventoryRouter.put(
     }),
   ),
   asyncHandler(async (req: Request, res: Response) => {
-    const medicineId = z.string().uuid().parse(req.params.medicineId);
+    const medicineId = parseUuidParam(req.params.medicineId);
     const data = await upsertInventory(req.auth!.userId, {
       medicineId,
       ...req.body,
@@ -122,7 +127,7 @@ inventoryRouter.post(
   requireApprovedAccount(),
   validateBody(restockSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    const medicineId = z.string().uuid().parse(req.params.medicineId);
+    const medicineId = parseUuidParam(req.params.medicineId);
     const data = await restockInventory(req.auth!.userId, medicineId, req.body);
     res.status(200).json({ data });
   }),
@@ -135,7 +140,7 @@ inventoryRouter.post(
   requireApprovedAccount(),
   validateBody(adjustSchema),
   asyncHandler(async (req: Request, res: Response) => {
-    const medicineId = z.string().uuid().parse(req.params.medicineId);
+    const medicineId = parseUuidParam(req.params.medicineId);
     const data = await adjustInventory(req.auth!.userId, medicineId, req.body);
     res.status(200).json({ data });
   }),

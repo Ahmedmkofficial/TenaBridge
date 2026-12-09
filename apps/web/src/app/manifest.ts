@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: 'Community pharmacy stock search and chronic-care support.',
     start_url: '/',
     display: 'standalone',
-    background_color: '#F7F8F6',
-    theme_color: '#0F766E',
+    background_color: '#F7F5EF',
+    theme_color: '#426B57',
     icons: [
       {
         src: '/icon.svg',

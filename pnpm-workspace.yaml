@@ -6,3 +6,6 @@ allowBuilds:
   esbuild: true
   sharp: false
   unrs-resolver: false
+  '@prisma/engines': true
+  prisma: true
+  argon2: true

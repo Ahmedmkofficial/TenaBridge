@@ -4,7 +4,13 @@ Agents: update this file after every task. Keep it honest and short.
 
 ## Current phase
 
-PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architecture-v2`)
+Sprint 1 — Stage A database (`feat/sprint1`)
+
+Stage A plan:
+1. Align Prisma 7 with the existing schema and add Prisma configuration.
+2. Create initial and raw SQL migrations for indexes, constraints, and settings.
+3. Add the Prisma singleton, idempotent seed, database scripts, and test setup.
+4. Run reset, seed, schema tests, lint, typecheck, and the relevant test suite.
 
 ## Plan for the current phase
 
@@ -18,6 +24,16 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/planning/PR_0.md`.
 
 ## Done
+
+- **Stage A (`Database`)**:
+  - Installed Prisma 7.10.1 client/CLI and aligned `@prisma/adapter-pg` for direct PostgreSQL connections.
+  - Added `apps/api/prisma.config.ts`, retained the canonical models, and created the initial migration.
+  - Added raw SQL migration support for `pg_trgm`, medicine trigram indexes, stock/reservation CHECK constraints, and default reservation settings.
+  - Added `apps/api/src/db/client.ts` with a process-level singleton and disconnect helper.
+  - Added an idempotent seed for approximately 40 medicines, 8 verified Addis Ababa pharmacies, demo accounts, and varied inventory.
+  - Added root and API database scripts for migrate, migrate-dev, seed, reset, Studio, test setup, and schema tests.
+  - Added `docs/DATABASE.md` with migration and reset guidance.
+  - Verified reset and seed on `tenabridge-postgres` at `localhost:55432`; `4/4` schema tests pass against `tenabridge_test`.
 
 - **Task 1 (Baseline checks)**:
   - `pnpm install`: failed with `ERR_PNPM_IGNORED_BUILDS` (`esbuild@0.28.2`). `pnpm-workspace.yaml` already had an uncommitted line `esbuild: set this to true or false` before Phase 0 started (see `DEVELOPER_GUIDE.md` section 4 regarding `ERR_PNPM_IGNORED_BUILDS`). `node_modules` was already populated.
@@ -34,7 +50,8 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 
 ## In progress / next steps (exact commands to resume)
 
-- Phase 0 complete on `feat/architecture-v2`. Next phase: Phase 1 (`feat/database-infrastructure`, owner: Gabriella) after PR #0 review/merge.
+- Stage A complete. Next stage: Stage B authentication (`POST /api/v1/auth/*`) after review.
+- Resume commands: `pnpm db:migrate`, `pnpm db:seed`, `pnpm test:schema`, `pnpm lint`, `pnpm typecheck`.
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
 

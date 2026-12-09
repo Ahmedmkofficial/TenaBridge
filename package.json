@@ -15,7 +15,14 @@
     "typecheck": "turbo run typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "lint:config": "eslint eslint.config.mjs"
+    "lint:config": "eslint eslint.config.mjs",
+    "db:migrate": "pnpm --filter @tenabridge/api db:migrate",
+    "db:migrate:dev": "pnpm --filter @tenabridge/api db:migrate:dev",
+    "db:seed": "pnpm --filter @tenabridge/api db:seed",
+    "db:reset": "pnpm --filter @tenabridge/api db:reset",
+    "db:studio": "pnpm --filter @tenabridge/api db:studio",
+    "db:test:setup": "pnpm --filter @tenabridge/api db:test:setup",
+    "test:schema": "pnpm --filter @tenabridge/api test:schema"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

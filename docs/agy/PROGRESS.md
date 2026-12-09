@@ -3,9 +3,11 @@
 Agents: update this file after every task. Keep it honest and short.
 
 ## Current phase
+
 PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architecture-v2`)
 
 ## Plan for the current phase
+
 1. Run baseline `pnpm install`, `pnpm lint`, `pnpm typecheck`, `pnpm build` and record results.
 2. Create `docs/architecture/ARCHITECTURE.md` with required Mermaid diagrams and double-booking prevention explanation.
 3. Create and lint `docs/api/openapi.yaml` (OpenAPI 3.1) covering all v1 endpoints, envelopes, auth, pagination, idempotency, rate limits, and RBAC.
@@ -16,6 +18,7 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 8. Document doc/schema contradictions and gaps under "Needs coordination", run full verification, complete Definition of done, and write `docs/agy/PR_0.md`.
 
 ## Done
+
 - **Task 1 (Baseline checks)**:
   - `pnpm install`: failed with `ERR_PNPM_IGNORED_BUILDS` (`esbuild@0.28.2`). `pnpm-workspace.yaml` already had an uncommitted line `esbuild: set this to true or false` before Phase 0 started (see `DEVELOPER_GUIDE.md` section 4 regarding `ERR_PNPM_IGNORED_BUILDS`). `node_modules` was already populated.
   - `pnpm lint`: passed (4/4 packages: `@tenabridge/api`, `@tenabridge/shared`, `@tenabridge/web`, `@tenabridge/worker`).
@@ -25,23 +28,43 @@ PHASE 0 — Repository bootstrap, contracts and documentation (`feat/architectur
 - **Task 3 (`docs/api/openapi.yaml`)**: Created OpenAPI 3.1 specification covering all v1 endpoints from `PROJECT_STATE.md` section 7 (auth, search/offers, reservations, prescriptions, medications/doses, caregivers, pharmacy, Telegram, notifications, admin, reports), standard envelopes, JWT + httpOnly refresh cookie schemes, pagination, `Idempotency-Key`, rate-limit responses, and RBAC metadata. Validated with `@redocly/cli` (`2.87.0`): 0 errors, 0 warnings.
 - **Task 4 (`docs/decisions/0001..0006`)**: Created ADRs 0001 (inventory reservation vs bidding), 0002 (Postgres outbox & LISTEN/NOTIFY vs Redis), 0003 (i18n strategy), 0004 (single responsive PWA), 0005 (prescription vault & pickup verification), and 0006 (JWT + rotating refresh tokens).
 - **Task 5 (`packages/shared`)**: Added `zod@4.6.7`, implemented Prisma-mirrored enums, Zod v4 request/response schemas matching `docs/api/openapi.yaml`, `ERROR_CODES` + `ERROR_MESSAGE_KEYS`, `NOTIFICATION_TYPES`, `OUTBOX_EVENT_TYPES`, `SUPPORTED_LOCALES`, API envelopes, and 7 contract tests (`node --test`). Verified `build`, `test` (7/7), `pnpm lint`, and `pnpm typecheck`.
+- **Task 6 (`infrastructure` & `.env.example`)**: Created `infrastructure/docker/docker-compose.yml` (`postgres:16-alpine`, named volume `tenabridge_pgdata`, `pg_isready` healthcheck), root `.env.example`, `apps/api/.env.example`, and documented commands in `infrastructure/README.md`. Verified `docker compose config` and container startup/healthcheck/teardown (`POSTGRES_PORT=55432` since host ports `5432`/`5433` were occupied).
+- **Task 7 (`docs/onboarding/DEVELOPER_GUIDE.md`)**: Appended Section 11 ("Architecture v2 (Proposed Baseline)") linking to all new architecture, OpenAPI, ADR, schema, shared contract, and infrastructure docs.
+- **Task 8 (Contradictions/gaps & PR description)**: Recorded doc/schema contradictions in "Needs coordination" and drafted `docs/agy/PR_0.md`.
 
 ## In progress / next steps (exact commands to resume)
-- Task 6: Verify `infrastructure/docker/docker-compose.yml` starts PostgreSQL cleanly and commit infrastructure & env examples.
+
+- Phase 0 complete on `feat/architecture-v2`. Next phase: Phase 1 (`feat/database-infrastructure`, owner: Gabriella) after PR #0 review/merge.
 
 ## Needs coordination (other people's modules, shared contracts, schema changes)
-- `pnpm-workspace.yaml` currently has uncommitted `esbuild: set this to true or false` causing `pnpm install` to exit with `ERR_PNPM_IGNORED_BUILDS` (needs repo-owner decision on `true` vs `false`, per `docs/onboarding/DEVELOPER_GUIDE.md` section 4).
-- Next.js `16.4.4` triggers `SecurityFatalError` during `next build` when network is available (`https://registry.npmjs.org/-/npm/v1/security/advisories/bulk`) and fails offline due to `next/font/google` fetching `Geist` / `Geist_Mono` (Phase 5 switches fonts to Inter + Noto Sans Ethiopic; team/owner should approve Next.js security upgrade).
+
+1. **`pnpm-workspace.yaml` build policy (`ERR_PNPM_IGNORED_BUILDS`)**: `pnpm-workspace.yaml` has an uncommitted `esbuild: set this to true or false` entry from before Phase 0, causing `pnpm install` to fail. Repo owner (`Ahmedmkofficial`) needs to decide `esbuild: false` vs `true` on `develop` (per `DEVELOPER_GUIDE.md` section 4).
+2. **Next.js `16.4.4` build failure (`apps/web`)**: `next build` fails offline (`next/font/google` fetching `Geist` / `Geist_Mono`) and halts online with `SecurityFatalError` recommending a Next.js upgrade. Phase 5 also switches fonts to `Inter` + `Noto Sans Ethiopic`.
+3. **`/health` prefix & envelope (`apps/api/src/app.ts` vs `PROJECT_STATE.md`)**: Existing `apps/api/src/app.ts` serves `GET /health` without `/api/v1` and without `{ data: ... }`, whereas `PROJECT_STATE.md` D-10 specifies `/api/v1` and section 7 specifies `{ data: ... }`. `openapi.yaml` documents `/api/v1/health` with `{ data }`; confirm whether root `/health` stays for Docker/load-balancer probes alongside `/api/v1/health`.
+4. **Legacy reverse-bidding references in `DEVELOPER_GUIDE.md` & `README.md`**: `DEVELOPER_GUIDE.md` and `README.md` still mention "Refill & Reservation Engine", `fix/ahmed/bid-deadline-calc`, PR #9 / Issue #8, and unimplemented/unassigned worker outbox scheduling, conflicting with `PROJECT_STATE.md` D-01 & D-04 (`Inventory & Reservation Engine` + Phase 4 worker outbox). Also branch naming differs (`feature/<name>/<topic>` vs `feat/<phase>`).
+5. **Multi-pharmacist onboarding vs `PharmacistProfile`**: `schema.prisma` requires `PharmacistProfile.pharmacyId` (`@db.Uuid`), and Phase 2 `register-pharmacist` creates both a `User` and a `Pharmacy`. There is not yet an endpoint to invite/link a second pharmacist to an existing verified `Pharmacy` (even though `isOwner` exists in the schema).
+6. **Anonymous "no match" search telemetry (`PROMPTS.md` Phase 3 & 8)**: Phase 3 requires recording "no match" search terms without inventing schema changes. Team should confirm using `AuditLog` (`action: 'medicine.search_no_match'`, `actorId: null`, `metadata: { query, subCity }`) vs adding a dedicated analytics table via ADR.
+7. **Prescription verification & `PENDING_REVIEW` approval endpoints**: `PROJECT_STATE.md` section 5 defines `PENDING_REVIEW -> ACTIVE | REJECTED`, and `Prescription.status` has `VERIFIED | REJECTED`, but section 7 does not list dedicated approve/reject reservation or standalone prescription-verify endpoints. Phase 3 should confirm whether verification happens inline in `POST /pharmacy/reservations/:id/collect` or via additional endpoints added to `openapi.yaml`.
+8. **Notification mark-all-read & Telegram unlink**: `PROJECT_STATE.md` section 7 covers `POST /telegram/link-token` and `POST /notifications/:id/read`; Phase 4/6 may want `DELETE /telegram/link` and `POST /notifications/read-all`.
+9. **Open product decisions (`PROJECT_STATE.md` O-01..O-05)**: Hold duration (24h vs 5 days), `requiresPrescription` medicine list, multi-reservation reuse of a single prescription, real pharmacy license onboarding workflow, and Telegram bot name / hosting / storage provider.
 
 ## Assumptions made (defaults chosen instead of asking)
-- (agent fills in)
+
+- Mounted OpenAPI server base path as `/api/v1` with paths matching `PROJECT_STATE.md` section 7; kept `GET /api/v1/auth/me` (`GET`/`PATCH`) and `POST /api/v1/auth/change-password` under `/auth/*` and `PATCH /api/v1/admin/users/:id/status` for suspend/reactivate.
+- Added `GET /api/v1/caregiver-links` alongside `POST /caregiver-links` and `approve`/`revoke` so patient/caregiver UIs can list links cleanly.
+- Used `zod@^4.6.7` in `packages/shared` (resolving latest stable Zod v4) and Node's built-in `node --test` for shared contract tests (`packages/shared/test/contracts.test.mjs`) to avoid introducing extra test-runner dependencies in Phase 0.
+- Left `pnpm-workspace.yaml` uncommitted change (`esbuild: set this to true or false`) untouched and unstaged per `DEVELOPER_GUIDE.md` section 4.
 
 ## Blockers
-- (agent fills in)
+
+- `pnpm install` fails on `ERR_PNPM_IGNORED_BUILDS` (`esbuild@0.28.2`) until the repository owner sets `esbuild` in `pnpm-workspace.yaml`.
+- `apps/web` `pnpm build` fails offline (`next/font/google`) and online (`SecurityFatalError` on `next@16.4.4`); left untouched per Phase 0 Task 1.
+- Host ports `5432` and `5433` were already bound on this machine, so `docker-compose.yml` healthcheck verification used `POSTGRES_PORT=55432`.
 
 ## Definition of done checklist (per phase)
-- [ ] pnpm lint passes
-- [ ] pnpm typecheck passes
-- [ ] tests for this phase pass
-- [ ] acceptance criteria demonstrably met
-- [ ] PR description written (docs/agy/PR_<N>.md)
+
+- [x] pnpm lint passes
+- [x] pnpm typecheck passes
+- [x] tests for this phase pass (`pnpm --filter @tenabridge/shared test`: 7/7 pass; `@redocly/cli` OpenAPI lint: 0 errors, 0 warnings; Docker Compose PostgreSQL startup/healthcheck verified on `POSTGRES_PORT=55432`)
+- [x] acceptance criteria demonstrably met (all new docs render, `openapi.yaml` lints clean, `@tenabridge/shared` builds, Docker Compose starts Postgres, no existing folder moved, PR description written)
+- [x] PR description written (`docs/agy/PR_0.md`)

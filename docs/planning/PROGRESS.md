@@ -30,7 +30,7 @@ Stage D plan:
   - Added `next-intl` with no locale prefix, cookie locale selection, Amharic/English message files, and a 31-key parity script.
   - Added auth, patient, and pharmacist route groups with login/register screens, mobile bottom navigation, and desktop pharmacist sidebar.
   - Added a typed API client with access-token refresh handling and `NEXT_PUBLIC_MOCK_MODE` demo authentication.
-  - Verified lint, typecheck, and i18n parity. The production build compiled and prerendered 13 pages before Next 16.4.4 stopped with a security upgrade recommendation.
+  - Verified lint, typecheck, i18n parity, the Next 16.4.5 production build, and HTTP 200 route smoke for login, patient, pharmacist, and manifest.
 
 - **Stage C (`Search and stock API`)**:
   - Added public trigram search with sub-city filtering, Haversine distance, and distance/price/availability sorting.
@@ -95,8 +95,6 @@ Stage D plan:
 - Left `pnpm-workspace.yaml` uncommitted change (`esbuild: set this to true or false`) untouched and unstaged per `DEVELOPER_GUIDE.md` section 4.
 
 ## Blockers
-
-- **Next.js security stop (`apps/web`)**: Next 16.4.4 compiled and prerendered the Stage D routes, but the CLI stopped with `SecurityFatalError` and recommends `next upgrade --agent=security --internal-nudge-id=...`. Runtime smoke and final production build completion require an explicit security upgrade decision.
 
 - `pnpm install` fails on `ERR_PNPM_IGNORED_BUILDS` (`esbuild@0.28.2`) until the repository owner sets `esbuild` in `pnpm-workspace.yaml`.
 - `apps/web` `pnpm build` fails offline (`next/font/google`) and online (`SecurityFatalError` on `next@16.4.4`); left untouched per Phase 0 Task 1.

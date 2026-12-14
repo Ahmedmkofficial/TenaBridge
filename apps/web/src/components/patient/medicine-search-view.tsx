@@ -188,20 +188,42 @@ export function MedicineSearchView() {
     );
   }
 
-  function toggleCompare(offer: OfferSummary) {
-    setCompareIds((prevIds) => {
-      if (prevIds.includes(offer.inventoryId)) {
-        setCompareOffers((prev) => prev.filter((item) => item.inventoryId !== offer.inventoryId));
-        return prevIds.filter((id) => id !== offer.inventoryId);
-      }
-      if (prevIds.length >= 4) {
-        showToast(t('compareLimitReached'), 'info');
-        return prevIds;
-      }
-      setCompareOffers((prev) => [...prev, offer]);
-      return [...prevIds, offer.inventoryId];
-    });
+function toggleCompare(offer: OfferSummary) {
+  const isSelected = compareIds.includes(offer.inventoryId);
+
+  if (isSelected) {
+    setCompareIds((prevIds) =>
+      prevIds.filter((id) => id !== offer.inventoryId),
+    );
+
+    setCompareOffers((prevOffers) =>
+      prevOffers.filter(
+        (item) => item.inventoryId !== offer.inventoryId,
+      ),
+    );
+
+    return;
   }
+
+  if (compareIds.length >= 4) {
+    showToast(t('compareLimitReached'), 'info');
+    return;
+  }
+
+  setCompareIds((prevIds) =>
+    prevIds.includes(offer.inventoryId)
+      ? prevIds
+      : [...prevIds, offer.inventoryId],
+  );
+
+  setCompareOffers((prevOffers) =>
+    prevOffers.some(
+      (item) => item.inventoryId === offer.inventoryId,
+    )
+      ? prevOffers
+      : [...prevOffers, offer],
+  );
+}
 
   function removeCompare(inventoryId: string) {
     setCompareIds((prev) => prev.filter((id) => id !== inventoryId));

@@ -2,11 +2,15 @@ import { ApiClientError } from '@/lib/error-messages';
 import { MOCK_INVENTORY, MOCK_OFFERS, filterMockOffers } from '@/lib/mock-data';
 import type {
   AuthSession,
+  CreateReservationInput,
   MedicineSortOption,
   OfferDetail,
   OfferSummary,
   PaginatedResponse,
+  PatientReservation,
   PharmacyInventoryItem,
+  ReservationResult,
+  ReservationStatus,
   StockMutationResult,
   UserSummary,
 } from '@/lib/types';
@@ -621,6 +625,58 @@ export async function getOfferDetail(inventoryId: string): Promise<OfferDetail> 
   }
   return apiRequest<OfferDetail>(`/api/v1/offers/${encodeURIComponent(inventoryId)}`);
 }
+
+export async function createReservation(
+  input: CreateReservationInput,
+): Promise<ReservationResult> {
+  if (isMockModeEnabled()) {
+    return {
+      id: crypto.randomUUID(),
+      code: `TB-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+      status: 'ACTIVE',
+      quantity: input.quantity,
+      price: '0.00',
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+    };
+  }
+
+  return apiRequest<ReservationResult>('/api/v1/patient/reservations', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+}
+
+
+export async function cancelReservation(
+  reservationId: string,
+): Promise<{
+  id: string;
+  code: string;
+  status: ReservationStatus;
+  cancelledAt: string | null;
+}> {
+  return apiRequest<{
+  id: string;
+  code: string;
+  status: ReservationStatus;
+  cancelledAt: string | null;
+}>(
+  `/api/v1/patient/reservations/${reservationId}/cancel`,
+  {
+    method: 'POST',
+  },
+);
+}
+
+export async function getPatientReservations(): Promise<PatientReservation[]> {
+  return apiRequest<PatientReservation[]>(
+    '/api/v1/patient/reservations',
+    {
+      method: 'GET',
+    },
+  );
+}
+
 
 export async function listPharmacyInventory(params?: {
   q?: string;

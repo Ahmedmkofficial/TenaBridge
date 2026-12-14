@@ -68,6 +68,30 @@ export interface OfferDetail extends OfferSummary {
   holdHours: number;
 }
 
+export type ReservationStatus =
+  | 'PENDING_REVIEW'
+  | 'ACTIVE'
+  | 'COLLECTED'
+  | 'EXPIRED'
+  | 'CANCELLED'
+  | 'REJECTED';
+
+export interface CreateReservationInput {
+  inventoryId: string;
+  quantity: number;
+  prescriptionId?: string;
+  idempotencyKey: string;
+}
+
+export interface ReservationResult {
+  id: string;
+  code: string;
+  status: ReservationStatus;
+  quantity: number;
+  price: string;
+  expiresAt: string;
+}
+
 export interface PharmacyInventoryItem {
   id: string;
   pharmacyId: string;
@@ -113,3 +137,26 @@ export const ADDIS_ABABA_SUB_CITIES = [
   'Nifas Silk-Lafto',
   'Yeka',
 ] as const;
+
+export interface PatientReservation {
+  id: string;
+  code: string;
+  status: ReservationStatus;
+  quantity: number;
+  price: string;
+  expiresAt: string;
+  createdAt: string;
+  cancelledAt: string | null;
+  medicine: {
+    genericName: string;
+    brandName: string | null;
+    strength: string;
+    form: string;
+  };
+  pharmacy: {
+    name: string;
+    address: string;
+    phone: string;
+    subCity: string;
+  };
+}

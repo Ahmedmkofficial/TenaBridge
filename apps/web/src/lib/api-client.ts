@@ -350,9 +350,7 @@ export async function apiRequest<T>(
   return envelope.data as T;
 }
 
-async function runSerializedAuthAction(
-  execute: () => Promise<AuthSession>,
-): Promise<AuthSession> {
+async function runSerializedAuthAction(execute: () => Promise<AuthSession>): Promise<AuthSession> {
   const actionEpoch = ++sessionEpoch;
   const priorLogout = activeLogout?.promise ?? null;
   const priorRefresh = activeRefresh?.settledPromise ?? null;
@@ -514,7 +512,9 @@ export async function logout(): Promise<void> {
       // Wait for any in-flight refresh or auth mutation to settle so browser Set-Cookie
       // finishes before we revoke the latest rotated refresh cookie.
       const [authActionSession, refreshedSession] = await Promise.all([
-        pendingAuthAction ? pendingAuthAction.settledPromise.catch(() => null) : Promise.resolve(null),
+        pendingAuthAction
+          ? pendingAuthAction.settledPromise.catch(() => null)
+          : Promise.resolve(null),
         pendingRefresh ? pendingRefresh.settledPromise.catch(() => null) : Promise.resolve(null),
       ]);
 
@@ -661,8 +661,11 @@ export async function updatePharmacyInventoryItem(
   },
 ): Promise<PharmacyInventoryItem> {
   if (isMockModeEnabled()) {
-    const existing = MOCK_INVENTORY[0]!;
-    return { ...existing, ...input, updatedAt: new Date().toISOString() };
+    const existing = MOCK_INVENTORY.find((i) => i.medicineId === medicineId)!;
+    return Object.assign(existing, input, {
+      lastNote: input.note ?? null,
+      updatedAt: new Date().toISOString(),
+    });
   }
 
   return apiRequest<PharmacyInventoryItem>(
@@ -679,10 +682,12 @@ export async function restockPharmacyInventory(
   input: { quantity: number; reason: string },
 ): Promise<StockMutationResult> {
   if (isMockModeEnabled()) {
-    const existing = MOCK_INVENTORY[0]!;
+    const existing = MOCK_INVENTORY.find((i) => i.medicineId === medicineId)!;
+    existing.quantityTotal += input.quantity;
+    existing.lastNote = input.reason;
     return {
       id: existing.id,
-      quantityTotal: existing.quantityTotal + input.quantity,
+      quantityTotal: existing.quantityTotal,
       quantityReserved: existing.quantityReserved,
       price: existing.price,
       isListed: existing.isListed,
@@ -703,10 +708,12 @@ export async function adjustPharmacyInventory(
   input: { quantityTotal: number; reason: string },
 ): Promise<StockMutationResult> {
   if (isMockModeEnabled()) {
-    const existing = MOCK_INVENTORY[0]!;
+    const existing = MOCK_INVENTORY.find((i) => i.medicineId === medicineId)!;
+    existing.quantityTotal = input.quantityTotal;
+    existing.lastNote = input.reason;
     return {
       id: existing.id,
-      quantityTotal: input.quantityTotal,
+      quantityTotal: existing.quantityTotal,
       quantityReserved: existing.quantityReserved,
       price: existing.price,
       isListed: existing.isListed,

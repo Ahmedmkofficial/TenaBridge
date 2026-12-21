@@ -2,14 +2,7 @@ export type Role = 'PATIENT' | 'PHARMACIST' | 'CAREGIVER' | 'ADMIN' | 'PROGRAMME
 export type AccountStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED';
 export type VerificationStatus = 'PENDING' | 'VERIFIED' | 'REJECTED';
 export type MedicineForm =
-  | 'TABLET'
-  | 'CAPSULE'
-  | 'SYRUP'
-  | 'INJECTION'
-  | 'INHALER'
-  | 'CREAM'
-  | 'DROPS'
-  | 'OTHER';
+  'TABLET' | 'CAPSULE' | 'SYRUP' | 'INJECTION' | 'INHALER' | 'CREAM' | 'DROPS' | 'OTHER';
 export type StockLevel = 'IN_STOCK' | 'LOW_STOCK' | 'OUT_OF_STOCK';
 export type MedicineSortOption = 'distance' | 'price' | 'availability';
 
@@ -69,6 +62,7 @@ export interface OfferDetail extends OfferSummary {
 }
 
 export interface PharmacyInventoryItem {
+  lastNote?: string | null;
   id: string;
   pharmacyId: string;
   medicineId: string;

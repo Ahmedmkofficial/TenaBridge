@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { AlertTriangle, Boxes, Edit3, PackagePlus, RefreshCw, Search, SlidersHorizontal } from 'lucide-react';
+import {
+  AlertTriangle,
+  Boxes,
+  Edit3,
+  PackagePlus,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+} from 'lucide-react';
 import { useAuth } from '@/components/auth-provider';
 import { EditInventoryDialog, StockActionDialog } from '@/components/pharmacist/inventory-dialogs';
 import { useToast } from '@/components/toast-provider';
@@ -178,10 +186,7 @@ export function PharmacistInventoryView() {
               <p className="mt-1 text-2xl font-bold tabular-nums text-primary">{stats.listed}</p>
             </Card>
             <Card
-              className={cn(
-                'p-4',
-                stats.lowStock > 0 && 'border-warning/40 bg-warning-soft/40',
-              )}
+              className={cn('p-4', stats.lowStock > 0 && 'border-warning/40 bg-warning-soft/40')}
             >
               <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                 {t('lowStockCount')}
@@ -344,6 +349,11 @@ export function PharmacistInventoryView() {
                               {item.medicine.strength} · {formatMedicineForm(item.medicine.form)}
                             </div>
                           ) : null}
+                          {item.lastNote ? (
+                            <div className="mt-1 text-xs italic text-foreground">
+                              {item.lastNote}
+                            </div>
+                          ) : null}
                         </td>
                         <td className="px-4 py-3.5 text-right font-semibold tabular-nums text-foreground">
                           {tPatient('priceEtb', { price: formatMoney(item.price) })}
@@ -436,6 +446,10 @@ export function PharmacistInventoryView() {
                       {tPatient('priceEtb', { price: formatMoney(item.price) })}
                     </p>
                   </div>
+
+                  {item.lastNote ? (
+                    <p className="text-xs italic text-foreground">{item.lastNote}</p>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center gap-2">
                     <StockBadge level={level} label={stockLabel(level)} />

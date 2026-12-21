@@ -1,6 +1,7 @@
 import type { MedicineSummary, Role } from '@/lib/types';
 
 export function getRoleHomePath(role: Role | string): string {
+  if (role === 'ADMIN') return '/admin';
   return role === 'PHARMACIST' ? '/pharmacist/inventory' : '/patient';
 }
 

@@ -50,7 +50,7 @@ export function EditInventoryDialog({
     setPrice(item.price);
     setQuantityTotal(String(item.quantityTotal));
     setIsListed(item.isListed);
-    setNote('');
+    setNote(item.lastNote ?? '');
     setErrors({});
     setSubmitError('');
   }, [item]);

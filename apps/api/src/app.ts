@@ -7,6 +7,7 @@ import 'dotenv/config';
 import { healthRouter } from './routes/health.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { inventoryRouter } from './modules/inventory/inventory.routes.js';
+import { adminRouter } from './modules/admin/admin.routes.js';
 import { requestId } from './middleware/request-id.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { getEnv, parseAllowedOrigins, parseNormalizedHttpOrigin } from './config/env.js';
@@ -41,6 +42,7 @@ export function createApp(): Express {
   app.use('/health', healthRouter);
   app.use('/api/v1/health', healthRouter);
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1', inventoryRouter);
   app.use(errorHandler);
 

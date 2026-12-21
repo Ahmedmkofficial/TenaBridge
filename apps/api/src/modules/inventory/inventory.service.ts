@@ -23,8 +23,7 @@ export async function searchOffers(input: {
   page: number;
   limit: number;
 }) {
-  const hasLocation =
-    input.lat !== undefined && input.lng !== undefined;
+  const hasLocation = input.lat !== undefined && input.lng !== undefined;
   const rows = await prisma.$queryRaw<SearchRow[]>(
     Prisma.sql`
       SELECT i."id",
@@ -153,8 +152,7 @@ export async function getOffer(inventoryId: string) {
   const holdSetting = await prisma.systemSetting.findUnique({
     where: { key: 'reservation.holdHours' },
   });
-  const holdHours =
-    typeof holdSetting?.value === 'number' ? holdSetting.value : 24;
+  const holdHours = typeof holdSetting?.value === 'number' ? holdSetting.value : 24;
 
   return {
     inventoryId: item.id,
@@ -195,27 +193,38 @@ async function pharmacyForUser(userId: string) {
     throw new ApiError(403, 'FORBIDDEN', 'errors.forbidden');
   }
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  if (
-    user?.role !== Role.PHARMACIST ||
-    user.status !== 'ACTIVE'
-  ) {
+  if (user?.role !== Role.PHARMACIST || user.status !== 'ACTIVE') {
     throw new ApiError(403, 'ACCOUNT_PENDING', 'errors.accountPending');
   }
   return profile;
 }
 
-export async function listInventory(userId: string, q: string | undefined, page: number, limit: number) {
+export async function listInventory(
+  userId: string,
+  q: string | undefined,
+  page: number,
+  limit: number,
+) {
   const profile = await pharmacyForUser(userId);
   const items = await prisma.pharmacyInventory.findMany({
     where: {
       pharmacyId: profile.pharmacyId,
-      ...(q ? { medicine: { OR: [
-        { genericName: { contains: q, mode: 'insensitive' } },
-        { brandName: { contains: q, mode: 'insensitive' } },
-        { strength: { contains: q, mode: 'insensitive' } },
-      ] } } : {}),
+      ...(q
+        ? {
+            medicine: {
+              OR: [
+                { genericName: { contains: q, mode: 'insensitive' } },
+                { brandName: { contains: q, mode: 'insensitive' } },
+                { strength: { contains: q, mode: 'insensitive' } },
+              ],
+            },
+          }
+        : {}),
     },
-    include: { medicine: true },
+    include: {
+      medicine: true,
+      stockMovements: { orderBy: { id: 'desc' }, take: 1, select: { note: true } },
+    },
     orderBy: { updatedAt: 'desc' },
   });
   const offset = (page - 1) * limit;
@@ -230,6 +239,7 @@ export async function listInventory(userId: string, q: string | undefined, page:
       price: item.price.toFixed(2),
       isListed: item.isListed,
       updatedAt: item.updatedAt.toISOString(),
+      lastNote: item.stockMovements[0]?.note ?? null,
       medicine: {
         id: item.medicine.id,
         genericName: item.medicine.genericName,
@@ -383,7 +393,14 @@ export async function acquireInventoryLock(
 
 export async function upsertInventory(
   userId: string,
-  input: { medicineId: string; quantityTotal: number; price: string; isListed: boolean; movementType?: 'RESTOCK' | 'ADJUSTMENT'; note?: string },
+  input: {
+    medicineId: string;
+    quantityTotal: number;
+    price: string;
+    isListed: boolean;
+    movementType?: 'RESTOCK' | 'ADJUSTMENT';
+    note?: string;
+  },
 ) {
   const profile = await pharmacyForUser(userId);
 
@@ -395,7 +412,9 @@ export async function upsertInventory(
       if (!medicine) throw new ApiError(404, 'NOT_FOUND', 'errors.notFound');
 
       const existing = await tx.pharmacyInventory.findUnique({
-        where: { pharmacyId_medicineId: { pharmacyId: profile.pharmacyId, medicineId: input.medicineId } },
+        where: {
+          pharmacyId_medicineId: { pharmacyId: profile.pharmacyId, medicineId: input.medicineId },
+        },
       });
       if (existing && input.quantityTotal < existing.quantityReserved) {
         throw new ApiError(409, 'STOCK_RESERVED', 'errors.stockReserved');
@@ -404,7 +423,11 @@ export async function upsertInventory(
       const item = existing
         ? await tx.pharmacyInventory.update({
             where: { id: existing.id },
-            data: { quantityTotal: input.quantityTotal, price: input.price, isListed: input.isListed },
+            data: {
+              quantityTotal: input.quantityTotal,
+              price: input.price,
+              isListed: input.isListed,
+            },
             include: { medicine: true },
           })
         : await tx.pharmacyInventory.create({
@@ -421,7 +444,10 @@ export async function upsertInventory(
       await tx.stockMovement.create({
         data: {
           inventoryId: item.id,
-          type: input.movementType === 'RESTOCK' ? StockMovementType.RESTOCK : StockMovementType.ADJUSTMENT,
+          type:
+            input.movementType === 'RESTOCK'
+              ? StockMovementType.RESTOCK
+              : StockMovementType.ADJUSTMENT,
           totalDelta: item.quantityTotal - oldTotal,
           reservedDelta: 0,
           actorUserId: userId,
